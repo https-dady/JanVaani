@@ -1,0 +1,749 @@
+{
+  "startedAt": "2026-12-21T12:39:43.998Z",
+  "host": {
+    "platform": "win32",
+    "arch": "x64",
+    "cpuModel": "Intel(R) Core(TM) Ultra 5 225H",
+    "logicalCores": 14,
+    "totalMemGB": 15.23,
+    "nodeVersion": "v24.18.1"
+  },
+  "tests": {
+    "testA_100vu": {
+      "scenario": "Test A: 100 Concurrent VUs",
+      "virtualUsers": 100,
+      "durationSec": 16.71,
+      "totalRequests": 2724,
+      "successfulRequests": 2724,
+      "failedRequests": 0,
+      "timeouts": 0,
+      "errorPct": 0,
+      "timeoutPct": 0,
+      "rps": 163.03,
+      "latency": {
+        "avgMs": 71.89,
+        "minMs": 1.66,
+        "p50Ms": 38.02,
+        "p90Ms": 183.34,
+        "p95Ms": 244.94,
+        "p99Ms": 381.33,
+        "maxMs": 606.57
+      },
+      "statuses": {
+        "200": 2597,
+        "201": 127
+      },
+      "errTypes": {},
+      "byOp": {
+        "feed": 954,
+        "detail": 415,
+        "comment": 95,
+        "map": 686,
+        "notifications": 267,
+        "hype": 144,
+        "authority_dash": 77,
+        "report_create": 32,
+        "login": 54
+      },
+      "serverResources": {
+        "rssMB": 391.19,
+        "heapUsedMB": 145.82,
+        "cpuCoreUtilPct": 85.6,
+        "eventLoopMeanMs": 16.82,
+        "eventLoopP99Ms": 75.37,
+        "eventLoopMaxMs": 134.61
+      }
+    },
+    "testB_500vu": {
+      "scenario": "Test B: 500 Concurrent VUs",
+      "virtualUsers": 500,
+      "durationSec": 21.69,
+      "totalRequests": 4284,
+      "successfulRequests": 4284,
+      "failedRequests": 0,
+      "timeouts": 0,
+      "errorPct": 0,
+      "timeoutPct": 0,
+      "rps": 197.51,
+      "latency": {
+        "avgMs": 1693.75,
+        "minMs": 3.03,
+        "p50Ms": 1799.24,
+        "p90Ms": 2608.62,
+        "p95Ms": 2980.55,
+        "p99Ms": 3708.51,
+        "maxMs": 7772.44
+      },
+      "statuses": {
+        "200": 4070,
+        "201": 214
+      },
+      "errTypes": {},
+      "byOp": {
+        "feed": 1495,
+        "detail": 645,
+        "comment": 168,
+        "map": 1040,
+        "hype": 219,
+        "notifications": 432,
+        "authority_dash": 139,
+        "report_create": 46,
+        "login": 100
+      },
+      "serverResources": {
+        "rssMB": 547.29,
+        "heapUsedMB": 170.86,
+        "cpuCoreUtilPct": 108.6,
+        "eventLoopMeanMs": 32.7,
+        "eventLoopP99Ms": 133.76,
+        "eventLoopMaxMs": 250.22
+      }
+    },
+    "testC_1000vu": {
+      "scenario": "Test C: 1,000 Concurrent VUs",
+      "virtualUsers": 1000,
+      "durationSec": 27.46,
+      "totalRequests": 4619,
+      "successfulRequests": 4579,
+      "failedRequests": 40,
+      "timeouts": 40,
+      "errorPct": 0.87,
+      "timeoutPct": 0.87,
+      "rps": 168.2,
+      "latency": {
+        "avgMs": 3893.4,
+        "minMs": 2.16,
+        "p50Ms": 4045.1,
+        "p90Ms": 6173.42,
+        "p95Ms": 6690.34,
+        "p99Ms": 8200.02,
+        "maxMs": 10018.11
+      },
+      "statuses": {
+        "200": 4396,
+        "201": 183,
+        "ERR": 40
+      },
+      "errTypes": {
+        "TIMEOUT": 40
+      },
+      "byOp": {
+        "feed": 1620,
+        "detail": 681,
+        "comment": 174,
+        "map": 1090,
+        "hype": 244,
+        "notifications": 490,
+        "authority_dash": 174,
+        "report_create": 49,
+        "login": 97
+      },
+      "serverResources": {
+        "rssMB": 745.69,
+        "heapUsedMB": 275.46,
+        "cpuCoreUtilPct": 109.1,
+        "eventLoopMeanMs": 35.72,
+        "eventLoopP99Ms": 146.41,
+        "eventLoopMaxMs": 200.02
+      }
+    },
+    "testD_stress": [
+      {
+        "scenario": "Test D Stress (1000 aggressive VUs)",
+        "virtualUsers": 1000,
+        "durationSec": 15.23,
+        "totalRequests": 2252,
+        "successfulRequests": 2228,
+        "failedRequests": 24,
+        "timeouts": 24,
+        "errorPct": 1.07,
+        "timeoutPct": 1.07,
+        "rps": 147.88,
+        "latency": {
+          "avgMs": 4281.05,
+          "minMs": 22.89,
+          "p50Ms": 4528.72,
+          "p90Ms": 6739.45,
+          "p95Ms": 7176.89,
+          "p99Ms": 10002.11,
+          "maxMs": 10013.13
+        },
+        "statuses": {
+          "200": 2139,
+          "201": 89,
+          "ERR": 24
+        },
+        "errTypes": {
+          "TIMEOUT": 24
+        },
+        "byOp": {
+          "feed": 719,
+          "detail": 341,
+          "comment": 89,
+          "map": 523,
+          "hype": 125,
+          "notifications": 294,
+          "authority_dash": 101,
+          "login": 36,
+          "report_create": 24
+        },
+        "serverResources": {
+          "rssMB": 903.03,
+          "heapUsedMB": 500.75,
+          "cpuCoreUtilPct": 114.2,
+          "eventLoopMeanMs": 38.26,
+          "eventLoopP99Ms": 190.32,
+          "eventLoopMaxMs": 253.76
+        }
+      },
+      {
+        "scenario": "Test D Stress (1500 aggressive VUs)",
+        "virtualUsers": 1500,
+        "durationSec": 17.59,
+        "totalRequests": 4812,
+        "successfulRequests": 1768,
+        "failedRequests": 3044,
+        "timeouts": 249,
+        "errorPct": 63.26,
+        "timeoutPct": 5.17,
+        "rps": 273.52,
+        "latency": {
+          "avgMs": 2781.47,
+          "minMs": 0.18,
+          "p50Ms": 2.43,
+          "p90Ms": 9671.67,
+          "p95Ms": 10001.52,
+          "p99Ms": 10009.38,
+          "maxMs": 10015.07
+        },
+        "statuses": {
+          "200": 1754,
+          "201": 14,
+          "ERR": 3044
+        },
+        "errTypes": {
+          "ECONNREFUSED": 2795,
+          "TIMEOUT": 249
+        },
+        "byOp": {
+          "feed": 1592,
+          "detail": 713,
+          "notifications": 587,
+          "map": 1146,
+          "comment": 184,
+          "hype": 240,
+          "authority_dash": 195,
+          "login": 113,
+          "report_create": 42
+        },
+        "serverResources": {
+          "rssMB": 1050.36,
+          "heapUsedMB": 640.02,
+          "cpuCoreUtilPct": 114.9,
+          "eventLoopMeanMs": 40.09,
+          "eventLoopP99Ms": 194.77,
+          "eventLoopMaxMs": 404.23
+        }
+      },
+      {
+        "scenario": "Test D Stress (2000 aggressive VUs)",
+        "virtualUsers": 2000,
+        "durationSec": 19.82,
+        "totalRequests": 23289,
+        "successfulRequests": 713,
+        "failedRequests": 22576,
+        "timeouts": 1254,
+        "errorPct": 96.94,
+        "timeoutPct": 5.38,
+        "rps": 1175.2,
+        "latency": {
+          "avgMs": 695.78,
+          "minMs": 0.14,
+          "p50Ms": 4.46,
+          "p90Ms": 30.57,
+          "p95Ms": 10004.31,
+          "p99Ms": 10027.11,
+          "maxMs": 10066.67
+        },
+        "statuses": {
+          "200": 705,
+          "201": 8,
+          "ERR": 22576
+        },
+        "errTypes": {
+          "ECONNREFUSED": 21322,
+          "TIMEOUT": 1254
+        },
+        "byOp": {
+          "feed": 8142,
+          "notifications": 2367,
+          "detail": 3446,
+          "map": 5793,
+          "hype": 1168,
+          "authority_dash": 744,
+          "login": 479,
+          "comment": 917,
+          "report_create": 233
+        },
+        "serverResources": {
+          "rssMB": 1157.76,
+          "heapUsedMB": 606.91,
+          "cpuCoreUtilPct": 117.2,
+          "eventLoopMeanMs": 44.91,
+          "eventLoopP99Ms": 178.91,
+          "eventLoopMaxMs": 328.99
+        }
+      },
+      {
+        "scenario": "Test D Stress (2500 aggressive VUs)",
+        "virtualUsers": 2500,
+        "durationSec": 22.16,
+        "totalRequests": 36389,
+        "successfulRequests": 660,
+        "failedRequests": 35729,
+        "timeouts": 1097,
+        "errorPct": 98.19,
+        "timeoutPct": 3.01,
+        "rps": 1642.18,
+        "latency": {
+          "avgMs": 421.34,
+          "minMs": 0.12,
+          "p50Ms": 19.22,
+          "p90Ms": 116.44,
+          "p95Ms": 155.9,
+          "p99Ms": 10055.7,
+          "maxMs": 10133.73
+        },
+        "statuses": {
+          "200": 653,
+          "201": 7,
+          "ERR": 35729
+        },
+        "errTypes": {
+          "ECONNREFUSED": 34632,
+          "TIMEOUT": 1097
+        },
+        "byOp": {
+          "detail": 5436,
+          "feed": 12725,
+          "notifications": 3675,
+          "comment": 1430,
+          "map": 9056,
+          "hype": 1873,
+          "authority_dash": 1092,
+          "login": 742,
+          "report_create": 360
+        },
+        "serverResources": {
+          "rssMB": 1204.03,
+          "heapUsedMB": 358.53,
+          "cpuCoreUtilPct": 118.3,
+          "eventLoopMeanMs": 45.7,
+          "eventLoopP99Ms": 156.76,
+          "eventLoopMaxMs": 259.39
+        }
+      }
+    ],
+    "testE_spike": {
+      "baseline": {
+        "scenario": "Test E.1 Spike Baseline (100 VUs)",
+        "virtualUsers": 100,
+        "durationSec": 6.41,
+        "totalRequests": 1560,
+        "successfulRequests": 1560,
+        "failedRequests": 0,
+        "timeouts": 0,
+        "errorPct": 0,
+        "timeoutPct": 0,
+        "rps": 243.45,
+        "latency": {
+          "avgMs": 59.35,
+          "minMs": 2.62,
+          "p50Ms": 42.84,
+          "p90Ms": 127.8,
+          "p95Ms": 143.78,
+          "p99Ms": 199.93,
+          "maxMs": 229.6
+        },
+        "statuses": {
+          "200": 1360,
+          "201": 200
+        },
+        "errTypes": {},
+        "byOp": {
+          "detail": 800,
+          "hype": 345,
+          "feed": 215,
+          "comment": 200
+        },
+        "serverResources": {
+          "rssMB": 1204.92,
+          "heapUsedMB": 586.78,
+          "cpuCoreUtilPct": 92.4,
+          "eventLoopMeanMs": 14.91,
+          "eventLoopP99Ms": 31.1,
+          "eventLoopMaxMs": 43.52
+        }
+      },
+      "burst": {
+        "scenario": "Test E.2 Spike Viral Burst (1,200 VUs)",
+        "virtualUsers": 1200,
+        "durationSec": 15.95,
+        "totalRequests": 2593,
+        "successfulRequests": 2593,
+        "failedRequests": 0,
+        "timeouts": 0,
+        "errorPct": 0,
+        "timeoutPct": 0,
+        "rps": 162.56,
+        "latency": {
+          "avgMs": 4776.96,
+          "minMs": 587.67,
+          "p50Ms": 4727.83,
+          "p90Ms": 6306.8,
+          "p95Ms": 6670.54,
+          "p99Ms": 7003.23,
+          "maxMs": 7035.73
+        },
+        "statuses": {
+          "200": 2593
+        },
+        "errTypes": {},
+        "byOp": {
+          "detail": 2593
+        },
+        "serverResources": {
+          "rssMB": 1114.15,
+          "heapUsedMB": 235.36,
+          "cpuCoreUtilPct": 117.3,
+          "eventLoopMeanMs": 19.6,
+          "eventLoopP99Ms": 47.25,
+          "eventLoopMaxMs": 93.45
+        }
+      },
+      "recovery": {
+        "scenario": "Test E.3 Spike Recovery (100 VUs)",
+        "virtualUsers": 100,
+        "durationSec": 8.54,
+        "totalRequests": 2036,
+        "successfulRequests": 2036,
+        "failedRequests": 0,
+        "timeouts": 0,
+        "errorPct": 0,
+        "timeoutPct": 0,
+        "rps": 238.38,
+        "latency": {
+          "avgMs": 96.54,
+          "minMs": 2.24,
+          "p50Ms": 65.6,
+          "p90Ms": 260.13,
+          "p95Ms": 321.62,
+          "p99Ms": 390.15,
+          "maxMs": 425.87
+        },
+        "statuses": {
+          "200": 1651,
+          "201": 385
+        },
+        "errTypes": {},
+        "byOp": {
+          "detail": 851,
+          "hype": 400,
+          "feed": 400,
+          "comment": 385
+        },
+        "serverResources": {
+          "rssMB": 1094.58,
+          "heapUsedMB": 178.7,
+          "cpuCoreUtilPct": 93.1,
+          "eventLoopMeanMs": 15.98,
+          "eventLoopP99Ms": 37.58,
+          "eventLoopMaxMs": 57.34
+        }
+      }
+    },
+    "testF_soak": [
+      {
+        "scenario": "Test F Soak Slice 1/6 (300 VUs, 10s)",
+        "virtualUsers": 300,
+        "durationSec": 11.65,
+        "totalRequests": 1806,
+        "successfulRequests": 1806,
+        "failedRequests": 0,
+        "timeouts": 0,
+        "errorPct": 0,
+        "timeoutPct": 0,
+        "rps": 154.98,
+        "latency": {
+          "avgMs": 1197.43,
+          "minMs": 4.31,
+          "p50Ms": 1289.7,
+          "p90Ms": 1953.12,
+          "p95Ms": 2155.63,
+          "p99Ms": 3054.28,
+          "maxMs": 5925.9
+        },
+        "statuses": {
+          "200": 1725,
+          "201": 81
+        },
+        "errTypes": {},
+        "byOp": {
+          "feed": 650,
+          "detail": 275,
+          "comment": 61,
+          "map": 431,
+          "hype": 86,
+          "notifications": 165,
+          "authority_dash": 67,
+          "report_create": 20,
+          "login": 51
+        },
+        "serverResources": {
+          "rssMB": 1109.15,
+          "heapUsedMB": 251.3,
+          "cpuCoreUtilPct": 103.1,
+          "eventLoopMeanMs": 35.72,
+          "eventLoopP99Ms": 152.96,
+          "eventLoopMaxMs": 205.26
+        }
+      },
+      {
+        "scenario": "Test F Soak Slice 2/6 (300 VUs, 10s)",
+        "virtualUsers": 300,
+        "durationSec": 11.36,
+        "totalRequests": 1814,
+        "successfulRequests": 1814,
+        "failedRequests": 0,
+        "timeouts": 0,
+        "errorPct": 0,
+        "timeoutPct": 0,
+        "rps": 159.71,
+        "latency": {
+          "avgMs": 1323.28,
+          "minMs": 118.66,
+          "p50Ms": 1317.76,
+          "p90Ms": 1877.29,
+          "p95Ms": 1985.96,
+          "p99Ms": 4594.48,
+          "maxMs": 5500.34
+        },
+        "statuses": {
+          "200": 1729,
+          "201": 85
+        },
+        "errTypes": {},
+        "byOp": {
+          "notifications": 182,
+          "authority_dash": 64,
+          "detail": 281,
+          "hype": 90,
+          "map": 430,
+          "feed": 632,
+          "comment": 65,
+          "login": 50,
+          "report_create": 20
+        },
+        "serverResources": {
+          "rssMB": 1104.99,
+          "heapUsedMB": 216.7,
+          "cpuCoreUtilPct": 109.8,
+          "eventLoopMeanMs": 39.42,
+          "eventLoopP99Ms": 134.61,
+          "eventLoopMaxMs": 195.3
+        }
+      },
+      {
+        "scenario": "Test F Soak Slice 3/6 (300 VUs, 10s)",
+        "virtualUsers": 300,
+        "durationSec": 11.62,
+        "totalRequests": 1824,
+        "successfulRequests": 1824,
+        "failedRequests": 0,
+        "timeouts": 0,
+        "errorPct": 0,
+        "timeoutPct": 0,
+        "rps": 157.01,
+        "latency": {
+          "avgMs": 1345.51,
+          "minMs": 152.65,
+          "p50Ms": 1328.3,
+          "p90Ms": 1883.15,
+          "p95Ms": 2032.02,
+          "p99Ms": 4128.42,
+          "maxMs": 5653.44
+        },
+        "statuses": {
+          "200": 1737,
+          "201": 87
+        },
+        "errTypes": {},
+        "byOp": {
+          "notifications": 177,
+          "authority_dash": 65,
+          "map": 441,
+          "detail": 284,
+          "hype": 90,
+          "feed": 630,
+          "comment": 67,
+          "login": 50,
+          "report_create": 20
+        },
+        "serverResources": {
+          "rssMB": 1098.91,
+          "heapUsedMB": 213.81,
+          "cpuCoreUtilPct": 106.7,
+          "eventLoopMeanMs": 40.24,
+          "eventLoopP99Ms": 132.38,
+          "eventLoopMaxMs": 145.49
+        }
+      },
+      {
+        "scenario": "Test F Soak Slice 4/6 (300 VUs, 10s)",
+        "virtualUsers": 300,
+        "durationSec": 11.62,
+        "totalRequests": 1843,
+        "successfulRequests": 1843,
+        "failedRequests": 0,
+        "timeouts": 0,
+        "errorPct": 0,
+        "timeoutPct": 0,
+        "rps": 158.67,
+        "latency": {
+          "avgMs": 1325.04,
+          "minMs": 103.18,
+          "p50Ms": 1299.53,
+          "p90Ms": 1836.23,
+          "p95Ms": 2035.38,
+          "p99Ms": 4879.66,
+          "maxMs": 5807.04
+        },
+        "statuses": {
+          "200": 1757,
+          "201": 86
+        },
+        "errTypes": {},
+        "byOp": {
+          "notifications": 180,
+          "authority_dash": 64,
+          "detail": 287,
+          "hype": 91,
+          "map": 445,
+          "feed": 640,
+          "comment": 66,
+          "login": 50,
+          "report_create": 20
+        },
+        "serverResources": {
+          "rssMB": 1097.96,
+          "heapUsedMB": 215.79,
+          "cpuCoreUtilPct": 108.7,
+          "eventLoopMeanMs": 40.26,
+          "eventLoopP99Ms": 143.13,
+          "eventLoopMaxMs": 154.4
+        }
+      },
+      {
+        "scenario": "Test F Soak Slice 5/6 (300 VUs, 10s)",
+        "virtualUsers": 300,
+        "durationSec": 11.4,
+        "totalRequests": 1866,
+        "successfulRequests": 1866,
+        "failedRequests": 0,
+        "timeouts": 0,
+        "errorPct": 0,
+        "timeoutPct": 0,
+        "rps": 163.66,
+        "latency": {
+          "avgMs": 1276.72,
+          "minMs": 100.72,
+          "p50Ms": 1256.21,
+          "p90Ms": 1861.61,
+          "p95Ms": 2086.15,
+          "p99Ms": 4154.79,
+          "maxMs": 5169.85
+        },
+        "statuses": {
+          "200": 1775,
+          "201": 91
+        },
+        "errTypes": {},
+        "byOp": {
+          "notifications": 180,
+          "authority_dash": 66,
+          "detail": 284,
+          "hype": 92,
+          "map": 457,
+          "feed": 645,
+          "comment": 71,
+          "login": 51,
+          "report_create": 20
+        },
+        "serverResources": {
+          "rssMB": 1086.3,
+          "heapUsedMB": 182.5,
+          "cpuCoreUtilPct": 110.2,
+          "eventLoopMeanMs": 39.82,
+          "eventLoopP99Ms": 130.48,
+          "eventLoopMaxMs": 137.36
+        }
+      },
+      {
+        "scenario": "Test F Soak Slice 6/6 (300 VUs, 10s)",
+        "virtualUsers": 300,
+        "durationSec": 11.41,
+        "totalRequests": 1869,
+        "successfulRequests": 1869,
+        "failedRequests": 0,
+        "timeouts": 0,
+        "errorPct": 0,
+        "timeoutPct": 0,
+        "rps": 163.75,
+        "latency": {
+          "avgMs": 1278.91,
+          "minMs": 98.81,
+          "p50Ms": 1244.86,
+          "p90Ms": 1833.12,
+          "p95Ms": 2021.92,
+          "p99Ms": 4321.24,
+          "maxMs": 5030.58
+        },
+        "statuses": {
+          "200": 1785,
+          "201": 84
+        },
+        "errTypes": {},
+        "byOp": {
+          "notifications": 189,
+          "authority_dash": 67,
+          "detail": 292,
+          "hype": 95,
+          "map": 459,
+          "feed": 633,
+          "comment": 64,
+          "login": 50,
+          "report_create": 20
+        },
+        "serverResources": {
+          "rssMB": 1101.61,
+          "heapUsedMB": 242.07,
+          "cpuCoreUtilPct": 104.2,
+          "eventLoopMeanMs": 39.61,
+          "eventLoopP99Ms": 128.71,
+          "eventLoopMaxMs": 145.36
+        }
+      }
+    ],
+    "rateLimitGuardrail": {
+      "sent": 280,
+      "allowed200": 240,
+      "rateLimited429": 40
+    }
+  },
+  "finalDbCounts": {
+    "issues": 561,
+    "comments": 2033,
+    "notifications": 2456
+  },
+  "completedAt": "2026-12-21T12:43:45.551Z"
+}

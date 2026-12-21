@@ -1,0 +1,46 @@
+{
+  "expo": {
+    "name": "JanVaani",
+    "slug": "janvaani",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "janvaani",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "backgroundColor": "#141E2B",
+      "resizeMode": "contain"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.janvaani.app",
+      "infoPlist": {
+        "NSCameraUsageDescription": "JanVaani requires live camera access to capture verified civic issue evidence.",
+        "NSLocationWhenInUseUsageDescription": "JanVaani uses your precise GPS location to route reports to your municipal ward and verify photo evidence."
+      }
+    },
+    "android": {
+      "package": "com.janvaani.app",
+      "permissions": [
+        "CAMERA",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "POST_NOTIFICATIONS"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow JanVaani to capture live civic issue photographs."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow JanVaani to attach your GPS coordinates to civic reports."
+        }
+      ],
+      "expo-secure-store"
+    ]
+  }
+}

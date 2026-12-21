@@ -1,0 +1,11 @@
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+.env
+dist/
+.expo/
+.expo-verify-dist/
+uploads/
+.pytest_cache/
+.hf_cache/
