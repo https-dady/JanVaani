@@ -137,8 +137,14 @@ export async function precheckIssueReport(req, res) {
 export async function createIssue(req, res) {
   const parsed = createIssueSchema.parse(req.body);
   const deviceIntegrity = parseJsonField(req.body?.deviceIntegrity, {});
+  const uploadFiles = [
+    ...(req.files?.photo || []),
+    ...(req.files?.photos || []),
+    ...(req.file ? [req.file] : [])
+  ].slice(0, 4);
+  const primaryFile = uploadFiles[0];
 
-  if (!req.file) {
+  if (!primaryFile) {
     throw new BadRequestError('Live camera photograph is mandatory to submit a civic report');
   }
 
@@ -154,12 +160,12 @@ export async function createIssue(req, res) {
     deviceIntegrity
   });
 
-  const [savedMedia, mlResult, routing, settings] = await Promise.all([
-    saveEvidenceMedia({ file: req.file, folder: 'issues' }),
+  const [savedMediaList, mlResult, routing, settings] = await Promise.all([
+    Promise.all(uploadFiles.map((file) => saveEvidenceMedia({ file, folder: 'issues' }))),
     analyzeReportWithML({
-      fileBuffer: req.file.buffer,
-      mimeType: req.file.mimetype,
-      filename: req.file.originalname,
+      fileBuffer: primaryFile.buffer,
+      mimeType: primaryFile.mimetype,
+      filename: primaryFile.originalname,
       lat: parsed.lat,
       lng: parsed.lng,
       selectedCategory: parsed.category
@@ -171,6 +177,7 @@ export async function createIssue(req, res) {
     }),
     PlatformSetting.findOne({ key: 'GLOBAL' }).lean()
   ]);
+  const savedMedia = savedMediaList[0];
 
   const day3Hours = settings?.escalationHours?.day3 || env.escalationDay3Hours;
   const now = new Date();
@@ -215,21 +222,26 @@ export async function createIssue(req, res) {
       : 'Report submitted and queued for jurisdiction assignment.'
   });
 
-  const mediaDoc = await IssueMedia.create({
-    issueId: issue._id,
-    uploadedByUserId: req.user._id,
-    mediaType: 'REPORT_EVIDENCE',
-    url: savedMedia.url,
-    storageKey: savedMedia.storageKey,
-    mimeType: savedMedia.mimeType,
-    sizeBytes: savedMedia.sizeBytes,
-    sha256: savedMedia.sha256,
-    capturedAt: new Date(parsed.capturedAt),
-    captureLocation: { type: 'Point', coordinates: [parsed.captureLng, parsed.captureLat] },
-    accuracyMeters: parsed.accuracyMeters ?? null,
-    embedding: Array.isArray(mlResult.embedding) ? mlResult.embedding : undefined,
-    integrityRecordId: integrity._id
-  });
+  const createdMediaDocs = await Promise.all(
+    savedMediaList.map((m, idx) =>
+      IssueMedia.create({
+        issueId: issue._id,
+        uploadedByUserId: req.user._id,
+        mediaType: 'REPORT_EVIDENCE',
+        url: m.url,
+        storageKey: m.storageKey,
+        mimeType: m.mimeType,
+        sizeBytes: m.sizeBytes,
+        sha256: m.sha256,
+        capturedAt: new Date(parsed.capturedAt),
+        captureLocation: { type: 'Point', coordinates: [parsed.captureLng, parsed.captureLat] },
+        accuracyMeters: parsed.accuracyMeters ?? null,
+        embedding: idx === 0 && Array.isArray(mlResult.embedding) ? mlResult.embedding : undefined,
+        integrityRecordId: integrity._id
+      })
+    )
+  );
+  const mediaDoc = createdMediaDocs[0];
 
   issue.primaryMediaId = mediaDoc._id;
   await issue.save();
@@ -296,7 +308,10 @@ export async function createIssue(req, res) {
     success: true,
     message: 'Civic issue reported successfully',
     data: {
-      issue: sanitizeIssue(populated, { viewerUserId: req.user._id }),
+      issue: sanitizeIssue(populated, {
+        viewerUserId: req.user._id,
+        mediaUrls: createdMediaDocs.map((m) => m.url)
+      }),
       duplicateWarning:
         !parsed.confirmedNotDuplicate && mlResult.isDuplicate ? mlResult.duplicateCandidates : []
     }
@@ -351,7 +366,8 @@ export async function getCommunityFeed(req, res) {
   }
 
   let sortSpec = { hypeCount: -1, commentCount: -1, createdAt: -1 };
-  if (sort === 'recent') sortSpec = { createdAt: -1 };
+  if (sort === 'recent' || sort === 'latest') sortSpec = { createdAt: -1 };
+  if (sort === 'relevant') sortSpec = { escalationLevel: -1, hypeCount: -1, commentCount: -1, createdAt: -1 };
   if (sort === 'nearby' && hasGeo) sortSpec = undefined; // $nearSphere sorts by distance
 
   let query = Issue.find(filter)
@@ -377,14 +393,24 @@ export async function getCommunityFeed(req, res) {
   ]);
 
   let hypedSet = new Set();
-  if (req.user && issues.length) {
-    const hypes = await Hype.find({
-      userId: req.user._id,
-      issueId: { $in: issues.map((i) => i._id) }
-    })
-      .select('issueId')
-      .lean();
+  let mediaByIssue = new Map();
+  if (issues.length) {
+    const issueIds = issues.map((i) => i._id);
+    const [hypes, mediaDocs] = await Promise.all([
+      req.user
+        ? Hype.find({ userId: req.user._id, issueId: { $in: issueIds } }).select('issueId').lean()
+        : Promise.resolve([]),
+      IssueMedia.find({ issueId: { $in: issueIds }, mediaType: 'REPORT_EVIDENCE' })
+        .sort({ createdAt: 1 })
+        .select('issueId url')
+        .lean()
+    ]);
     hypedSet = new Set(hypes.map((h) => String(h.issueId)));
+    for (const m of mediaDocs) {
+      const k = String(m.issueId);
+      if (!mediaByIssue.has(k)) mediaByIssue.set(k, []);
+      mediaByIssue.get(k).push(m.url);
+    }
   }
 
   // Also return community stats (reported, inProgress, resolved in last 30 days)
@@ -413,7 +439,8 @@ export async function getCommunityFeed(req, res) {
     return sanitizeIssue(doc, {
       viewerUserId: req.user?._id,
       isHypedByViewer: hypedSet.has(String(doc._id)),
-      distanceMeters
+      distanceMeters,
+      mediaUrls: mediaByIssue.get(String(doc._id)) || []
     });
   });
 
@@ -661,13 +688,14 @@ export async function getIssueById(req, res) {
     throw new ForbiddenError('Issue is outside your assigned administrative jurisdiction');
   }
 
-  const [timeline, escalations, resolutions, verifications, comments, hype] = await Promise.all([
+  const [timeline, escalations, resolutions, verifications, comments, hype, reportMedia] = await Promise.all([
     IssueStatusHistory.find({ issueId: issue._id }).sort({ timestamp: -1 }).lean(),
     EscalationHistory.find({ issueId: issue._id }).sort({ escalatedAt: -1 }).lean(),
     ResolutionSubmission.find({ issueId: issue._id }).sort({ createdAt: -1 }).lean(),
     VerificationRecord.find({ issueId: issue._id }).sort({ createdAt: -1 }).lean(),
     Comment.find({ issueId: issue._id }).sort({ createdAt: 1 }).limit(100).lean(),
-    req.user ? Hype.findOne({ issueId: issue._id, userId: req.user._id }).lean() : null
+    req.user ? Hype.findOne({ issueId: issue._id, userId: req.user._id }).lean() : null,
+    IssueMedia.find({ issueId: issue._id, mediaType: 'REPORT_EVIDENCE' }).sort({ createdAt: 1 }).select('url').lean()
   ]);
 
   res.json({
@@ -676,7 +704,8 @@ export async function getIssueById(req, res) {
       issue: sanitizeIssue(issue, {
         viewerUserId: req.user?._id,
         isHypedByViewer: Boolean(hype),
-        includeAuthorityContext: req.user?.role === ROLES.SUPER_ADMIN || req.user?.role === ROLES.AUTHORITY
+        includeAuthorityContext: req.user?.role === ROLES.SUPER_ADMIN || req.user?.role === ROLES.AUTHORITY,
+        mediaUrls: reportMedia.map((m) => m.url)
       }),
       timeline: timeline.map((t) => ({
         id: String(t._id),

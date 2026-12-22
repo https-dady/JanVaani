@@ -44,6 +44,20 @@ jest.mock('expo-camera', () => ({
   useCameraPermissions: jest.fn(() => [{ granted: false }, jest.fn()])
 }));
 
+jest.mock('expo-clipboard', () => ({
+  setStringAsync: jest.fn(async () => {})
+}));
+
+jest.mock('react-native-webview', () => {
+  const React = require('react');
+  const { View } = require('react-native');
+  return {
+    WebView: React.forwardRef((props, ref) =>
+      React.createElement(View, { testID: 'mock-webview', ref, ...props })
+    )
+  };
+});
+
 jest.mock('../src/api/client', () => ({
   API_BASE_URL: 'http://localhost:5000/api/v1',
   SOCKET_BASE_URL: 'http://localhost:5000',
@@ -69,6 +83,7 @@ jest.mock('../src/context/AuthContext', () => ({
       mobileNumber: '+919876543210',
       isVerified: true,
       anonymousByDefault: true,
+      stats: { totalReports: 4, solvedReports: 2, hypesGiven: 11 },
       notificationPreferences: { inApp: true, push: true }
     },
     socket: null,
@@ -114,42 +129,86 @@ describe('JanVaani Mobile Screens Unit & Crash Regression Tests', () => {
     expect(nav.navigate).toHaveBeenCalledWith('ForgotPassword');
   });
 
-  it('renders HomeScreen with real API feed data and handles Hype action', async () => {
+  it('renders social-media HomeScreen feed card, Read more, optimistic Hype, and Map jump', async () => {
+    const longDesc =
+      'A deep waterlogged pothole right outside the main library entrance is causing cyclists and two-wheelers to swerve into oncoming vehicles every evening.';
+    const sampleIssue = {
+      id: 'iss-1',
+      issueCode: 'JV-2048',
+      title: 'Pothole at Library Gate',
+      description: longDesc,
+      category: 'ROAD_POTHOLE',
+      categoryLabel: 'Road & Potholes',
+      status: 'IN_PROGRESS',
+      addressText: 'Library Gate, North Campus',
+      coordinates: { lat: 18.5311, lng: 73.8476 },
+      distanceMeters: 180,
+      hypeCount: 38,
+      commentCount: 3,
+      shareCount: 1,
+      isHypedByViewer: false,
+      mediaUrls: ['http://localhost:5000/uploads/issues/sample.jpg'],
+      reporter: { displayName: 'JanVaani User', avatarInitials: 'JV', avatarColor: '#0E7A5F', isAnonymous: true },
+      createdAt: new Date().toISOString()
+    };
+
+    let hypeServerState = false;
     api.get.mockImplementation((url) => {
       if (url === '/notifications') return Promise.resolve({ data: { data: { unreadCount: 2, items: [] } } });
       return Promise.resolve({
         data: {
           data: {
             communityStats: { reported: 12, inProgress: 4, resolved: 8 },
+            pagination: { page: 1, limit: 8, total: 1, hasMore: false },
             items: [
               {
-                id: 'iss-1',
-                issueCode: 'JV-2048',
-                title: 'Pothole at Library Gate',
-                categoryLabel: 'Road & Potholes',
-                status: 'IN_PROGRESS',
-                distanceMeters: 180,
-                hypeCount: 38,
-                commentCount: 3,
-                isHypedByViewer: false
+                ...sampleIssue,
+                isHypedByViewer: hypeServerState,
+                hypeCount: hypeServerState ? 39 : 38
               }
             ]
           }
         }
       });
     });
-    api.post.mockResolvedValue({ data: { data: { hyped: true, hypeCount: 39 } } });
-
-    const nav = { navigate: jest.fn() };
-    const { getAllByText, getByText } = wrapQuery(<HomeScreen navigation={nav} />);
-
-    await waitFor(() => {
-      expect(getByText(/Good (morning|afternoon|evening), Maya/)).toBeTruthy();
-      expect(getAllByText('Pothole at Library Gate').length).toBeGreaterThanOrEqual(1);
+    api.post.mockImplementation(async (url) => {
+      if (url === '/issues/iss-1/hype') {
+        hypeServerState = true;
+        return { data: { data: { hyped: true, hypeCount: 39 } } };
+      }
+      return { data: { data: {} } };
     });
 
-    fireEvent.press(getByText('Report issue'));
+    const nav = { navigate: jest.fn() };
+    const screen = wrapQuery(<HomeScreen navigation={nav} />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Good (morning|afternoon|evening), Maya/)).toBeTruthy();
+      expect(screen.getByText('JanVaani User')).toBeTruthy();
+      expect(screen.getByText('Pothole at Library Gate')).toBeTruthy();
+      expect(screen.getByText('Hype 38')).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByText('Read more'));
+    expect(screen.getByText('Show less')).toBeTruthy();
+
+    fireEvent.press(screen.getByLabelText('Hype Pothole at Library Gate'));
+    await waitFor(() => {
+      expect(api.post).toHaveBeenCalledWith('/issues/iss-1/hype');
+      expect(screen.getByText('Hype 39')).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByLabelText('View Pothole at Library Gate on map'));
+    expect(nav.navigate).toHaveBeenCalledWith(
+      'Explore',
+      expect.objectContaining({
+        focusIssue: expect.objectContaining({ id: 'iss-1' })
+      })
+    );
+
+    fireEvent.press(screen.getByText('Report'));
     expect(nav.navigate).toHaveBeenCalledWith('Report');
+    screen.unmount();
   });
 
   it('renders all 10 civic categories on ReportIssueScreen', () => {
@@ -198,6 +257,7 @@ describe('JanVaani Mobile Screens Unit & Crash Regression Tests', () => {
     const prof = render(<ProfileScreen navigation={nav} />);
     expect(prof.getByText('Profile & settings')).toBeTruthy();
     expect(prof.getByText('VERIFIED')).toBeTruthy();
+    expect(prof.getByText('Hypes given')).toBeTruthy();
     explore.unmount();
     myIssues.unmount();
     prof.unmount();

@@ -4,6 +4,7 @@ import * as Location from 'expo-location';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   Modal,
   ScrollView,
   StyleSheet,
@@ -31,7 +32,7 @@ function regionToBBox(region) {
   };
 }
 
-export function ExploreMapScreen({ navigation }) {
+export function ExploreMapScreen({ navigation, route }) {
   const [region, setRegion] = useState({
     latitude: 18.5308,
     longitude: 73.8475,
@@ -39,6 +40,8 @@ export function ExploreMapScreen({ navigation }) {
     longitudeDelta: 0.045
   });
   const [debouncedRegion, setDebouncedRegion] = useState(region);
+  const [focusTarget, setFocusTarget] = useState(null);
+  const [highlightedIssueId, setHighlightedIssueId] = useState(null);
   const [selectedCategory, setSelectedCategory] = useState('');
   const [selectedSeverity, setSelectedSeverity] = useState('');
   const [selectedStatus, setSelectedStatus] = useState('');
@@ -47,7 +50,41 @@ export function ExploreMapScreen({ navigation }) {
   const [selectedIssue, setSelectedIssue] = useState(null);
 
   useEffect(() => {
-    const t = setTimeout(() => setDebouncedRegion(region), 300);
+    const incoming = route?.params?.focusIssue;
+    if (!incoming?.coordinates) return;
+    const { lat, lng } = incoming.coordinates;
+    if (!Number.isFinite(Number(lat)) || !Number.isFinite(Number(lng))) return;
+
+    const nextReg = {
+      latitude: Number(lat),
+      longitude: Number(lng),
+      latitudeDelta: 0.014,
+      longitudeDelta: 0.014
+    };
+    setRegion(nextReg);
+    setDebouncedRegion(nextReg);
+    setFocusTarget({
+      latitude: Number(lat),
+      longitude: Number(lng),
+      zoom: 15.2,
+      token: route?.params?.focusedAt || Date.now()
+    });
+    setHighlightedIssueId(String(incoming.id));
+    setSelectedIssue({
+      id: String(incoming.id),
+      issueCode: incoming.issueCode,
+      title: incoming.title,
+      addressText: incoming.addressText || incoming.ward?.name,
+      status: incoming.status,
+      severity: incoming.severity,
+      primaryPhotoUrl: incoming.primaryPhotoUrl,
+      hypeCount: incoming.hypeCount,
+      categoryLabel: incoming.categoryLabel
+    });
+  }, [route?.params?.focusedAt, route?.params?.focusIssue]);
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedRegion(region), 260);
     return () => clearTimeout(t);
   }, [region]);
 
@@ -56,21 +93,29 @@ export function ExploreMapScreen({ navigation }) {
       const perm = await Location.requestForegroundPermissionsAsync();
       if (perm.status !== 'granted') return;
       const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-      setRegion((prev) => ({
-        ...prev,
+      const nextReg = {
         latitude: pos.coords.latitude,
-        longitude: pos.coords.longitude
-      }));
+        longitude: pos.coords.longitude,
+        latitudeDelta: 0.035,
+        longitudeDelta: 0.035
+      };
+      setRegion(nextReg);
+      setFocusTarget({
+        latitude: pos.coords.latitude,
+        longitude: pos.coords.longitude,
+        zoom: 14,
+        token: Date.now()
+      });
     } catch {
-      // Keep current viewport
+      // Keep active viewport
     }
   }, []);
 
   useEffect(() => {
-    // Only auto-center on native devices where physical GPS is meaningful; keep default active zone if empty
+    if (route?.params?.focusIssue) return;
     if (typeof window !== 'undefined' && window.navigator?.webdriver) return;
     locateMe();
-  }, [locateMe]);
+  }, [locateMe, route?.params?.focusIssue]);
 
   const bbox = regionToBBox(debouncedRegion);
 
@@ -102,13 +147,24 @@ export function ExploreMapScreen({ navigation }) {
   const markers = mapQuery.data?.items || [];
 
   useEffect(() => {
-    if (markers.length === 0) {
-      setSelectedIssue(null);
-    } else if (!selectedIssue) {
-      const first = markers[0].preview || markers[0];
-      setSelectedIssue(first);
+    if (highlightedIssueId) {
+      const match = markers.find((m) => String((m.preview || m).id) === String(highlightedIssueId));
+      if (match) {
+        setSelectedIssue(match.preview || match);
+        return;
+      }
     }
-  }, [markers, selectedIssue]);
+    if (markers.length === 0) {
+      if (!highlightedIssueId) setSelectedIssue(null);
+    } else if (!selectedIssue) {
+      setSelectedIssue(markers[0].preview || markers[0]);
+    }
+  }, [markers, selectedIssue, highlightedIssueId]);
+
+  const handleMarkerSelect = (m) => {
+    setHighlightedIssueId(String(m.id));
+    setSelectedIssue(m);
+  };
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
@@ -116,7 +172,7 @@ export function ExploreMapScreen({ navigation }) {
         <View style={styles.headerRow}>
           <View>
             <Text style={styles.title}>Explore</Text>
-            <Text style={styles.subtitle}>Find and support issues inside this map view.</Text>
+            <Text style={styles.subtitle}>OpenStreetMap + MapLibre progressive civic map</Text>
           </View>
           <TouchableOpacity style={styles.filterBtn} onPress={() => setFilterModalOpen(true)}>
             <Ionicons
@@ -131,11 +187,16 @@ export function ExploreMapScreen({ navigation }) {
           <Ionicons name="search" size={16} color={COLORS.textMuted} />
           <TextInput
             style={styles.searchInput}
-            placeholder="Search a street or landmark"
+            placeholder="Search a street, landmark, or #JV code"
             placeholderTextColor={COLORS.textMuted}
             value={search}
             onChangeText={setSearch}
           />
+          {search ? (
+            <TouchableOpacity onPress={() => setSearch('')}>
+              <Ionicons name="close-circle" size={16} color={COLORS.textMuted} />
+            </TouchableOpacity>
+          ) : null}
         </View>
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsRow}>
@@ -145,33 +206,44 @@ export function ExploreMapScreen({ navigation }) {
           >
             <Text style={[styles.chipText, selectedCategory === '' && styles.chipTextActive]}>All issues</Text>
           </TouchableOpacity>
-          {CATEGORIES.slice(0, 6).map((c) => (
+          {CATEGORIES.map((c) => (
             <TouchableOpacity
               key={c.code}
               style={[styles.chip, selectedCategory === c.code && styles.chipActive]}
               onPress={() => setSelectedCategory(c.code)}
             >
-              <Text style={[styles.chipText, selectedCategory === c.code && styles.chipTextActive]}>{c.label}</Text>
+              <Text style={[styles.chipText, selectedCategory === c.code && styles.chipTextActive]}>
+                {c.label}
+              </Text>
             </TouchableOpacity>
           ))}
         </ScrollView>
       </View>
 
-      {/* Progressive Geographical Map */}
+      {/* OpenStreetMap + MapLibre Progressive Viewport */}
       <View style={styles.mapContainer}>
         <NativeMapPanel
           region={region}
+          focusTarget={focusTarget}
+          highlightedIssueId={highlightedIssueId}
           onRegionChangeComplete={(nextRegion) => setRegion(nextRegion)}
           markers={markers}
-          onSelectCluster={(m) =>
+          onSelectCluster={(m) => {
+            const nextDelta = Math.max(0.008, region.latitudeDelta * 0.5);
             setRegion({
               latitude: m.lat,
               longitude: m.lng,
-              latitudeDelta: Math.max(0.008, region.latitudeDelta * 0.5),
-              longitudeDelta: Math.max(0.008, region.longitudeDelta * 0.5)
-            })
-          }
-          onSelectMarker={(m) => setSelectedIssue(m)}
+              latitudeDelta: nextDelta,
+              longitudeDelta: nextDelta
+            });
+            setFocusTarget({
+              latitude: m.lat,
+              longitude: m.lng,
+              zoom: Math.min(17, Math.round(Math.log2(360 / nextDelta))),
+              token: Date.now()
+            });
+          }}
+          onSelectMarker={handleMarkerSelect}
         />
 
         {/* Severity Legend */}
@@ -199,14 +271,17 @@ export function ExploreMapScreen({ navigation }) {
         {markers.length === 0 && !mapQuery.isFetching ? (
           <TouchableOpacity
             style={[styles.loadingPill, { top: 44, backgroundColor: COLORS.mintSurface }]}
-            onPress={() =>
-              setRegion({
+            onPress={() => {
+              const puneReg = {
                 latitude: 18.5308,
                 longitude: 73.8475,
                 latitudeDelta: 0.045,
                 longitudeDelta: 0.045
-              })
-            }
+              };
+              setRegion(puneReg);
+              setDebouncedRegion(puneReg);
+              setFocusTarget({ latitude: 18.5308, longitude: 73.8475, zoom: 13.5, token: Date.now() });
+            }}
           >
             <Text style={[styles.loadingText, { color: COLORS.brandGreenDark }]}>Jump to Active Zone</Text>
           </TouchableOpacity>
@@ -219,31 +294,48 @@ export function ExploreMapScreen({ navigation }) {
 
       {/* Selected Issue Preview Card */}
       <View style={styles.previewWrap}>
-        <Text style={styles.previewHeading}>Selected issue</Text>
+        <View style={styles.previewHeaderRow}>
+          <Text style={styles.previewHeading}>Selected complaint</Text>
+          {highlightedIssueId ? (
+            <TouchableOpacity onPress={() => setHighlightedIssueId(null)}>
+              <Text style={styles.clearFocusText}>Clear highlight</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+
         {selectedIssue ? (
           <TouchableOpacity
             style={[styles.previewCard, SHADOWS.card]}
             onPress={() => navigation.navigate('IssueDetails', { issueId: selectedIssue.id })}
+            accessibilityLabel={`Open complaint details for ${selectedIssue.title}`}
           >
-            <View style={styles.previewIcon}>
-              <Ionicons name="pin" size={18} color={COLORS.brandGreen} />
-            </View>
+            {selectedIssue.primaryPhotoUrl ? (
+              <Image source={{ uri: selectedIssue.primaryPhotoUrl }} style={styles.previewThumb} />
+            ) : (
+              <View style={styles.previewIcon}>
+                <Ionicons name="pin" size={18} color={COLORS.brandGreen} />
+              </View>
+            )}
             <View style={{ flex: 1 }}>
               <Text style={styles.previewTitle} numberOfLines={1}>
                 {selectedIssue.title}
               </Text>
               <Text style={styles.previewSub} numberOfLines={1}>
-                {selectedIssue.addressText || 'Nearby'} • {selectedIssue.issueCode}
+                {selectedIssue.addressText || 'Nearby'} • #{selectedIssue.issueCode}
+                {selectedIssue.hypeCount !== undefined ? ` • Hype ${selectedIssue.hypeCount}` : ''}
               </Text>
             </View>
-            <StatusPill status={selectedIssue.status} />
+            <View style={{ alignItems: 'flex-end', gap: 4 }}>
+              <StatusPill status={selectedIssue.status} />
+              <Text style={styles.openPostText}>Open post →</Text>
+            </View>
           </TouchableOpacity>
         ) : (
           <View style={styles.previewCard}>
             <Text style={styles.previewSub}>
               {mapQuery.isError
                 ? 'Network error loading map bounds. Tap locate or retry.'
-                : 'Tap any marker on the map to preview the issue.'}
+                : 'Tap any marker on the map to preview the complaint.'}
             </Text>
           </View>
         )}
@@ -320,7 +412,7 @@ const styles = StyleSheet.create({
   headerPad: { paddingHorizontal: 18, paddingTop: 10 },
   headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   title: { fontSize: 26, fontWeight: '800', color: COLORS.textPrimary },
-  subtitle: { fontSize: 13, color: COLORS.textSecondary, marginTop: 2 },
+  subtitle: { fontSize: 12.5, color: COLORS.textSecondary, marginTop: 2 },
   filterBtn: {
     width: 40,
     height: 40,
@@ -332,7 +424,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center'
   },
   searchBox: {
-    marginTop: 12,
+    marginTop: 10,
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#FFF',
@@ -340,14 +432,14 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.borderSubtle,
     paddingHorizontal: 12,
-    height: 44,
+    height: 42,
     gap: 8
   },
   searchInput: { flex: 1, fontSize: 14, color: COLORS.textPrimary },
-  chipsRow: { paddingVertical: 12, gap: 8 },
+  chipsRow: { paddingVertical: 10, gap: 8 },
   chip: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
+    paddingHorizontal: 13,
+    paddingVertical: 6.5,
     borderRadius: RADIUS.pill,
     backgroundColor: '#FFF',
     borderWidth: 1,
@@ -366,16 +458,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.borderSubtle
   },
-  markerPin: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: '#FFF'
-  },
-  markerPinText: { color: '#FFF', fontSize: 12, fontWeight: '800' },
   legendCard: {
     position: 'absolute',
     top: 10,
@@ -405,7 +487,7 @@ const styles = StyleSheet.create({
   loadingText: { fontSize: 11, fontWeight: '600', color: COLORS.brandGreen },
   locateBtn: {
     position: 'absolute',
-    bottom: 12,
+    bottom: 40,
     right: 12,
     width: 42,
     height: 42,
@@ -414,19 +496,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center'
   },
-  webMapFallback: { flex: 1, padding: 14, paddingTop: 48 },
-  fallbackTitle: { fontSize: 13, fontWeight: '700', color: COLORS.textPrimary, marginBottom: 8 },
-  fallbackPinRow: {
+  previewWrap: { paddingHorizontal: 18, paddingTop: 10, paddingBottom: 14 },
+  previewHeaderRow: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    gap: 8,
-    backgroundColor: '#FFF',
-    padding: 10,
-    borderRadius: RADIUS.md,
     marginBottom: 6
   },
-  previewWrap: { paddingHorizontal: 18, paddingVertical: 12 },
-  previewHeading: { fontSize: 13, fontWeight: '800', color: COLORS.textPrimary, marginBottom: 8 },
+  previewHeading: { fontSize: 12, fontWeight: '800', color: COLORS.textSecondary },
+  clearFocusText: { fontSize: 11.5, fontWeight: '700', color: COLORS.brandGreen },
   previewCard: {
     backgroundColor: '#FFF',
     borderRadius: RADIUS.lg,
@@ -435,16 +513,18 @@ const styles = StyleSheet.create({
     borderColor: COLORS.borderSubtle,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10
+    gap: 12
   },
+  previewThumb: { width: 44, height: 44, borderRadius: 10, backgroundColor: COLORS.lightBackground },
   previewIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: RADIUS.md,
+    width: 40,
+    height: 40,
+    borderRadius: 10,
     backgroundColor: COLORS.mintSurface,
     alignItems: 'center',
     justifyContent: 'center'
   },
-  previewTitle: { fontSize: 14, fontWeight: '700', color: COLORS.textPrimary },
-  previewSub: { fontSize: 12, color: COLORS.textSecondary, marginTop: 2 }
+  previewTitle: { fontSize: 14, fontWeight: '800', color: COLORS.textPrimary },
+  previewSub: { fontSize: 12, color: COLORS.textSecondary, marginTop: 2 },
+  openPostText: { fontSize: 10.5, fontWeight: '800', color: COLORS.brandGreen }
 });

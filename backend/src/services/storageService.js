@@ -32,6 +32,26 @@ const upload = multer({
 
 export const uploadSingleEvidencePhoto = upload.single('photo');
 
+const multiUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 8 * 1024 * 1024,
+    files: 4
+  },
+  fileFilter: (_req, file, cb) => {
+    if (!ALLOWED_MIME_TYPES.has(file.mimetype)) {
+      cb(new BadRequestError(`Unsupported image type: ${file.mimetype}. Only JPEG, PNG, WEBP, or HEIC allowed.`));
+      return;
+    }
+    cb(null, true);
+  }
+});
+
+export const uploadReportEvidencePhotos = multiUpload.fields([
+  { name: 'photo', maxCount: 1 },
+  { name: 'photos', maxCount: 4 }
+]);
+
 function validateMagicBytes(buffer, mimeType) {
   if (!buffer || buffer.length < 12) return false;
   // JPEG FF D8 FF

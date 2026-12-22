@@ -26,6 +26,8 @@ export function AIReviewScreen({ route, navigation }) {
       await api.post(`/issues/${issueId}/hype`);
       queryClient.invalidateQueries({ queryKey: ['home-trending'] });
       queryClient.invalidateQueries({ queryKey: ['home-nearby'] });
+      queryClient.invalidateQueries({ queryKey: ['social-feed'] });
+      queryClient.invalidateQueries({ queryKey: ['map-bbox'] });
       showAlert('Supported!', 'Your Hype has been added to the existing civic report.');
       navigation.replace('IssueDetails', { issueId });
     } catch (err) {
@@ -62,6 +64,8 @@ export function AIReviewScreen({ route, navigation }) {
       setSubmittedIssue(resData.data.issue);
       queryClient.invalidateQueries({ queryKey: ['my-issues'] });
       queryClient.invalidateQueries({ queryKey: ['home-nearby'] });
+      queryClient.invalidateQueries({ queryKey: ['social-feed'] });
+      queryClient.invalidateQueries({ queryKey: ['map-bbox'] });
     } catch (err) {
       showAlert('Submission Failed', err.response?.data?.message || err.message || 'Unable to submit issue.');
     } finally {

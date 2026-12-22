@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useQueryClient } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
 import React, { useState } from 'react';
 import { Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
@@ -10,6 +11,7 @@ import { showAlert } from '../utils/alerts';
 
 export function IssueShareScreen({ route, navigation }) {
   const { issue } = route.params;
+  const queryClient = useQueryClient();
   const [shareMeta, setShareMeta] = useState(null);
   const [feedback, setFeedback] = useState(null);
 
@@ -17,6 +19,8 @@ export function IssueShareScreen({ route, navigation }) {
     if (shareMeta) return shareMeta;
     const res = await api.post(`/issues/${issue.id}/share`);
     setShareMeta(res.data.data);
+    queryClient.invalidateQueries({ queryKey: ['social-feed'] });
+    queryClient.invalidateQueries({ queryKey: ['issue-detail', issue.id] });
     return res.data.data;
   };
 
@@ -25,7 +29,9 @@ export function IssueShareScreen({ route, navigation }) {
     try {
       const meta = await ensureShareMeta();
       await Share.share({
-        message: `${meta.shareText}\nTrack status: ${meta.shareUrl}`
+        title: `[JanVaani ${issue.issueCode}] ${issue.title}`,
+        message: `${issue.title}\n\n${issue.description || ''}\n\n${meta.shareText}\nTrack status: ${meta.shareUrl}`,
+        url: meta.shareUrl
       });
     } catch (err) {
       setFeedback({ type: 'error', text: err.message || 'Share unavailable on this platform.' });

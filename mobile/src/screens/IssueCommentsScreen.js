@@ -44,13 +44,17 @@ export function IssueCommentsScreen({ route, navigation }) {
       setReplyTo(null);
       setEditingId(null);
       queryClient.invalidateQueries({ queryKey: ['issue-detail', issueId] });
+      queryClient.invalidateQueries({ queryKey: ['social-feed'] });
     },
     onError: (err) => showAlert('Error', err.response?.data?.message || 'Failed to save comment.')
   });
 
   const deleteMutation = useMutation({
     mutationFn: (commentId) => api.delete(`/issues/comments/${commentId}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['issue-detail', issueId] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['issue-detail', issueId] });
+      queryClient.invalidateQueries({ queryKey: ['social-feed'] });
+    },
     onError: (err) => showAlert('Error', err.response?.data?.message || 'Failed to delete comment.')
   });
 
@@ -89,9 +93,25 @@ export function IssueCommentsScreen({ route, navigation }) {
               style={[styles.commentCard, c.parentCommentId && styles.replyCard]}
             >
               <View style={styles.cHeader}>
-                <Text style={styles.author}>{c.authorDisplayName}</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <View
+                    style={{
+                      width: 24,
+                      height: 24,
+                      borderRadius: 12,
+                      backgroundColor: c.authorAvatarColor || COLORS.brandGreen,
+                      alignItems: 'center',
+                      justifyContent: 'center'
+                    }}
+                  >
+                    <Text style={{ color: '#FFF', fontSize: 10, fontWeight: '800' }}>
+                      {c.authorAvatarInitials || 'JV'}
+                    </Text>
+                  </View>
+                  <Text style={styles.author}>{c.authorDisplayName}</Text>
+                </View>
                 <Text style={styles.time}>
-                  {new Date(c.createdAt).toLocaleDateString()} {c.isEdited ? '(edited)' : ''}
+                  {new Date(c.createdAt).toLocaleString()} {c.isEdited ? '(edited)' : ''}
                 </Text>
               </View>
               <Text style={styles.body}>{c.body}</Text>

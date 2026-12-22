@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { api } from '../api/client';
+import { FullScreenMediaModal } from '../components/FullScreenMediaModal';
 import { PrimaryButton } from '../components/PrimaryButton';
 import { SeverityBadge, StatusPill } from '../components/StatusPill';
 import { useAuth } from '../context/AuthContext';
@@ -30,6 +31,9 @@ export function IssueDetailsScreen({ route, navigation }) {
   const { issueId } = route.params;
   const { socket } = useAuth();
   const queryClient = useQueryClient();
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [lightboxIdx, setLightboxIdx] = useState(0);
+  const [mediaWidth, setMediaWidth] = useState(320);
 
   const detailQuery = useQuery({
     queryKey: ['issue-detail', issueId],
@@ -63,7 +67,8 @@ export function IssueDetailsScreen({ route, navigation }) {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['issue-detail', issueId] });
-      queryClient.invalidateQueries({ queryKey: ['home-trending'] });
+      queryClient.invalidateQueries({ queryKey: ['social-feed'] });
+      queryClient.invalidateQueries({ queryKey: ['map-bbox'] });
     }
   });
 
@@ -102,6 +107,12 @@ export function IssueDetailsScreen({ route, navigation }) {
   }
 
   const { issue, timeline, resolutions, escalations } = detailQuery.data;
+  const mediaUrls =
+    Array.isArray(issue.mediaUrls) && issue.mediaUrls.length
+      ? issue.mediaUrls
+      : issue.primaryPhotoUrl
+        ? [issue.primaryPhotoUrl]
+        : [];
   const countdown = formatCountdown(issue.slaDueAt);
   const canVerify = issue.isOwnReport && issue.status === 'PENDING_CITIZEN_VERIFICATION';
 
@@ -150,8 +161,35 @@ export function IssueDetailsScreen({ route, navigation }) {
             </Text>
           </View>
 
-          {issue.primaryPhotoUrl ? (
-            <Image source={{ uri: issue.primaryPhotoUrl }} style={styles.photo} resizeMode="cover" />
+          {mediaUrls.length > 0 ? (
+            <View
+              style={{ marginTop: 14 }}
+              onLayout={(e) => {
+                const w = e.nativeEvent.layout.width;
+                if (w > 0 && Math.abs(w - mediaWidth) > 2) setMediaWidth(w);
+              }}
+            >
+              <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false}>
+                {mediaUrls.map((uri, idx) => (
+                  <TouchableOpacity
+                    key={`${uri}-${idx}`}
+                    activeOpacity={0.92}
+                    style={{ width: mediaWidth }}
+                    onPress={() => {
+                      setLightboxIdx(idx);
+                      setLightboxOpen(true);
+                    }}
+                  >
+                    <Image source={{ uri }} style={styles.photo} resizeMode="cover" />
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+              {mediaUrls.length > 1 ? (
+                <Text style={{ fontSize: 11, color: COLORS.textSecondary, marginTop: 6, fontWeight: '600' }}>
+                  {mediaUrls.length} evidence photos • Swipe or tap to view full screen
+                </Text>
+              ) : null}
+            </View>
           ) : null}
         </View>
 
@@ -262,8 +300,22 @@ export function IssueDetailsScreen({ route, navigation }) {
         <PrimaryButton
           title="View on map"
           variant="outline"
-          onPress={() => navigation.navigate('MainTabs', { screen: 'Explore' })}
+          onPress={() =>
+            navigation.navigate('MainTabs', {
+              screen: 'Explore',
+              params: { focusIssue: issue, focusedAt: Date.now() }
+            })
+          }
           style={{ marginTop: 10 }}
+        />
+
+        <FullScreenMediaModal
+          visible={lightboxOpen}
+          mediaUrls={mediaUrls}
+          initialIndex={lightboxIdx}
+          title={issue.title}
+          issueCode={issue.issueCode}
+          onClose={() => setLightboxOpen(false)}
         />
       </ScrollView>
     </SafeAreaView>

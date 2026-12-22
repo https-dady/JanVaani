@@ -387,4 +387,63 @@ describe('JanVaani End-to-End Platform Verification', () => {
     expect(perfRes.status).toBe(200);
     expect(perfRes.body.data.length).toBeGreaterThanOrEqual(3);
   });
+
+  it('supports multi-photo mediaUrls, social feed sorting/pagination, and anonymous share metadata', async () => {
+    const citizenLogin = await loginAs('+919876543210', 'Citizen@2026!');
+
+    const multiRes = await request(app)
+      .post('/api/v1/issues')
+      .set('Authorization', `Bearer ${citizenLogin.accessToken}`)
+      .field('title', 'Multi photo broken footpath near Gate 2')
+      .field('description', 'Uploading two live camera photos to verify multi-image social feed carousels and anonymized sharing.')
+      .field('category', 'INFRASTRUCTURE')
+      .field('severity', 'HIGH')
+      .field('lat', '18.5315')
+      .field('lng', '73.8485')
+      .field('captureLat', '18.5315')
+      .field('captureLng', '73.8485')
+      .field('capturedAt', new Date().toISOString())
+      .field('addressText', 'Gate 2 Footpath, Shivajinagar')
+      .field('confirmedNotDuplicate', 'true')
+      .attach('photo', VALID_PNG_BUFFER, { filename: 'footpath-1.png', contentType: 'image/png' })
+      .attach('photos', VALID_PNG_BUFFER, { filename: 'footpath-2.png', contentType: 'image/png' });
+
+    expect(multiRes.status).toBe(201);
+    const created = multiRes.body.data.issue;
+    expect(created.mediaUrls.length).toBe(2);
+    expect(created.reporter.displayName).toBe('JanVaani User');
+    expect(created.reporter.avatarInitials).toBe('JV');
+
+    const [latestPage1, relevantPage1, detailRes, shareRes] = await Promise.all([
+      request(app)
+        .get('/api/v1/issues/feed?sort=latest&page=1&limit=2')
+        .set('Authorization', `Bearer ${citizenLogin.accessToken}`),
+      request(app)
+        .get('/api/v1/issues/feed?sort=relevant&category=INFRASTRUCTURE&page=1&limit=5')
+        .set('Authorization', `Bearer ${citizenLogin.accessToken}`),
+      request(app)
+        .get(`/api/v1/issues/${created.id}`)
+        .set('Authorization', `Bearer ${citizenLogin.accessToken}`),
+      request(app)
+        .post(`/api/v1/issues/${created.id}/share`)
+        .set('Authorization', `Bearer ${citizenLogin.accessToken}`)
+    ]);
+
+    expect(latestPage1.status).toBe(200);
+    expect(latestPage1.body.data.items.length).toBe(2);
+    expect(latestPage1.body.data.pagination.hasMore).toBe(true);
+    expect(latestPage1.body.data.items[0].id).toBe(created.id);
+    expect(latestPage1.body.data.items[0].mediaUrls.length).toBe(2);
+
+    expect(relevantPage1.status).toBe(200);
+    expect(relevantPage1.body.data.items.some((i) => i.id === created.id)).toBe(true);
+
+    expect(detailRes.status).toBe(200);
+    expect(detailRes.body.data.issue.mediaUrls.length).toBe(2);
+
+    expect(shareRes.status).toBe(200);
+    expect(shareRes.body.data.shareCount).toBe(1);
+    expect(shareRes.body.data.shareText).not.toContain('Maya Rao');
+    expect(shareRes.body.data.shareText).not.toContain('9876543210');
+  });
 });

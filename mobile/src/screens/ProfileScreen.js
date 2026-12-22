@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -18,6 +18,14 @@ export function ProfileScreen({ navigation }) {
   const { user, logout, refreshProfile } = useAuth();
   const [notifEnabled, setNotifEnabled] = useState(user?.notificationPreferences?.inApp ?? true);
   const [anonDefault, setAnonDefault] = useState(user?.anonymousByDefault ?? true);
+
+  useEffect(() => {
+    refreshProfile?.();
+    const unsub = navigation?.addListener?.('focus', () => {
+      refreshProfile?.();
+    });
+    return unsub;
+  }, [navigation]);
 
   const togglePref = async (patch) => {
     try {
@@ -62,6 +70,36 @@ export function ProfileScreen({ navigation }) {
               <Text style={styles.rowTitle}>Your community</Text>
               <Text style={styles.rowSub}>{communityName}</Text>
             </View>
+          </View>
+        </View>
+
+        {/* Civic Impact Stats */}
+        <View style={[styles.card, SHADOWS.card, { flexDirection: 'row', justifyContent: 'space-around', paddingVertical: 14 }]}>
+          <View style={{ alignItems: 'center' }}>
+            <Text style={{ fontSize: 18, fontWeight: '800', color: COLORS.textPrimary }}>
+              {user?.stats?.totalReports ?? 0}
+            </Text>
+            <Text style={{ fontSize: 11, fontWeight: '600', color: COLORS.textSecondary, marginTop: 2 }}>
+              Reports
+            </Text>
+          </View>
+          <View style={{ width: 1, backgroundColor: '#F3F4F6' }} />
+          <View style={{ alignItems: 'center' }}>
+            <Text style={{ fontSize: 18, fontWeight: '800', color: COLORS.brandGreen }}>
+              {user?.stats?.solvedReports ?? 0}
+            </Text>
+            <Text style={{ fontSize: 11, fontWeight: '600', color: COLORS.textSecondary, marginTop: 2 }}>
+              Solved
+            </Text>
+          </View>
+          <View style={{ width: 1, backgroundColor: '#F3F4F6' }} />
+          <View style={{ alignItems: 'center' }}>
+            <Text style={{ fontSize: 18, fontWeight: '800', color: COLORS.primaryOrange }}>
+              {user?.stats?.hypesGiven ?? 0}
+            </Text>
+            <Text style={{ fontSize: 11, fontWeight: '600', color: COLORS.textSecondary, marginTop: 2 }}>
+              Hypes given
+            </Text>
           </View>
         </View>
 

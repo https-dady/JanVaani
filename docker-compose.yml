@@ -6,7 +6,7 @@ services:
     container_name: janvaani-mongo
     restart: unless-stopped
     ports:
-      - '27017:27017'
+     - '27019:27017'
     volumes:
       - mongo_data:/data/db
     healthcheck:
@@ -20,7 +20,7 @@ services:
     container_name: janvaani-redis
     restart: unless-stopped
     ports:
-      - '6379:6379'
+     - '6381:6379'
     volumes:
       - redis_data:/data
     healthcheck:

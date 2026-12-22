@@ -1,17 +1,18 @@
 # JanVaani — Security Audit & Verification Report (`SECURITY_AUDIT.md`)
 
 **Audit Scope:** Backend (`Node.js` / `Express` / `Mongoose`), ML Service (`FastAPI`), Admin Web (`React` / `Vite`), Mobile Client (`React Native` / `Expo`).  
-**Date:** 2026-12-21  
+**Date:** 2026-12-22  
 
 ---
 
 ## 1. Citizen Privacy & PII Isolation (Critical Requirement)
 
 - **Schema Separation:** Personal citizen data (`fullName`, `mobileNumber`, email, verified OTP channel) is stored separately in `PrivateIdentity` (`privateidentities`), linked by `userId` and excluded from `CitizenProfile` and `Issue` feed queries.
-- **Response Sanitization (`backend/src/utils/sanitize.js`):** Public feeds, map markers, comments, shares, and all municipal authority dashboards render reporter identity strictly as `"JanVaani User"` (`PUBLIC_REPORTER_NAME`, `isAnonymous: true`).
+- **Response Sanitization (`backend/src/utils/sanitize.js`):** Public feeds, map markers, multi-photo posts (`mediaUrls`), comments (`authorAvatarInitials`, `authorAvatarColor`), anonymized share payloads, and all municipal authority dashboards render reporter identity strictly as `"JanVaani User"` (`PUBLIC_REPORTER_NAME`, deterministic non-PII `handle`, `avatarInitials: 'JV'`, `avatarColor`, `avatarUrl: null`, `isAnonymous: true`).
 - **Audited Super Admin PII Access:** Only `SUPER_ADMIN` can query citizen real identities (`GET /api/v1/admin/citizens/:id/private-identity` with mandatory reason), creating an immutable `ACCESS_PRIVATE_IDENTITY` entry in `AuditLog`.
 - **Direct API & UI Verification:**
-  - Verified in `janvaani.test.js` (`Ward`, `Block`, `Nagar Palika Head`, and public routes cannot view citizen names/phone numbers).
+  - Verified in `janvaani.test.js` (`13/13`, including anonymized share metadata and multi-photo feeds; `Ward`, `Block`, `Nagar Palika Head`, and public routes cannot view citizen names/phone numbers).
+  - Verified in live cross-user Social API verification (`seed_and_verify_social_api.py` on `:5055`) and Mobile Web QA (`390x844`): comments authored by another citizen (`Vikram`) rendered to `Maya` as `"JanVaani User"`, and copied share URLs (`http://127.0.0.1:5055/issues/...`) exposed zero citizen PII.
   - Verified live in Admin Web Browser QA: revealing `Maya Rao` (`+919876543210`) under Super Admin wrote a corresponding `ACCESS_PRIVATE_IDENTITY` row in `AuditLogsPage`.
 
 ---

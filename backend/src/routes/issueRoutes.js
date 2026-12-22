@@ -3,7 +3,7 @@ import * as issueCtrl from '../controllers/issueController.js';
 import { ROLES } from '../config/constants.js';
 import { optionalAuth, requireAuth, requireRole } from '../middleware/auth.js';
 import { createRateLimiter } from '../middleware/rateLimit.js';
-import { uploadSingleEvidencePhoto } from '../services/storageService.js';
+import { uploadReportEvidencePhotos, uploadSingleEvidencePhoto } from '../services/storageService.js';
 import { asyncHandler } from '../utils/errors.js';
 
 const router = Router();
@@ -32,7 +32,7 @@ router.post(
   requireAuth,
   requireRole(ROLES.CITIZEN),
   reportLimiter,
-  uploadSingleEvidencePhoto,
+  uploadReportEvidencePhotos,
   asyncHandler(issueCtrl.createIssue)
 );
 
