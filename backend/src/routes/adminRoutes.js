@@ -38,6 +38,7 @@ router.post('/jurisdictions/nagar-palikas', asyncHandler(adminCtrl.createNagarPa
 router.post('/jurisdictions/blocks', asyncHandler(adminCtrl.createBlock));
 router.post('/jurisdictions/wards', asyncHandler(adminCtrl.createWard));
 router.post('/departments', asyncHandler(adminCtrl.createDepartment));
+router.patch('/departments/:id', asyncHandler(adminCtrl.updateDepartment));
 
 router.get('/citizens', asyncHandler(adminCtrl.listCitizensForSuperAdmin));
 router.get('/citizens/:id/identity', asyncHandler(adminCtrl.revealCitizenPrivateIdentity));

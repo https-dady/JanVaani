@@ -58,6 +58,28 @@ const userSchema = new mongoose.Schema(
     expoPushTokens: {
       type: [String],
       default: []
+    },
+    activeStrikeCount: {
+      type: Number,
+      default: 0,
+      min: 0
+    },
+    totalConfirmedViolations: {
+      type: Number,
+      default: 0,
+      min: 0
+    },
+    restrictedUntil: {
+      type: Date,
+      default: null
+    },
+    suspensionReason: {
+      type: String,
+      default: ''
+    },
+    suspendedAt: {
+      type: Date,
+      default: null
     }
   },
   { timestamps: true }

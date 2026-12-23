@@ -19,11 +19,22 @@ const issueMediaSchema = new mongoose.Schema(
       enum: ['REPORT_EVIDENCE', 'RESOLUTION_EVIDENCE', 'REJECTION_EVIDENCE'],
       required: true
     },
+    evidenceSource: {
+      type: String,
+      enum: ['LIVE_CAMERA', 'GALLERY', 'LIVE_WEBCAM'],
+      default: 'LIVE_CAMERA',
+      index: true
+    },
     url: { type: String, required: true },
     storageKey: { type: String, required: true },
+    originalUrl: { type: String, default: '' },
+    originalStorageKey: { type: String, default: '' },
     mimeType: { type: String, required: true },
     sizeBytes: { type: Number, required: true },
-    sha256: { type: String, required: true },
+    sha256: { type: String, required: true, index: true },
+    perceptualHash: { type: String, default: null, index: true },
+    exifMetadata: { type: mongoose.Schema.Types.Mixed, default: {} },
+    mlVerification: { type: mongoose.Schema.Types.Mixed, default: {} },
     capturedAt: { type: Date, required: true },
     captureLocation: {
       type: { type: String, enum: ['Point'], default: 'Point', required: true },

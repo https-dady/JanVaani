@@ -69,6 +69,7 @@ export function Layout() {
     if (isSuperAdmin) {
       items.push(
         { to: '/citizens', label: 'Citizens (Protected)', icon: Users },
+        { to: '/moderation', label: 'Moderation & Appeals', icon: ShieldAlert },
         { to: '/jurisdictions', label: 'NP / Blocks / Wards', icon: Building2 },
         { to: '/departments', label: 'Departments', icon: Activity },
         { to: '/social-media', label: 'Social Media Ops', icon: Share2 },

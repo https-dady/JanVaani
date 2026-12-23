@@ -136,12 +136,20 @@ export async function listDepartments(_req, res) {
 }
 
 export async function createDepartment(req, res) {
+  const hierarchyStepSchema = z.object({
+    stepOrder: z.number().int().min(1),
+    roleLevel: z.enum(['WARD_AUTHORITY', 'BLOCK_AUTHORITY', 'DEPARTMENT_HEAD', 'NAGAR_PALIKA_HEAD', 'SUPER_ADMIN']),
+    label: z.string().trim().min(2).max(100),
+    escalateAfterHours: z.number().positive()
+  });
   const schema = z.object({
     name: z.string().trim().min(2),
     code: z.string().trim().min(2),
     description: z.string().optional(),
     handledCategories: z.array(z.enum(ISSUE_CATEGORIES)).default([]),
     slaHours: z.number().int().positive().default(48),
+    escalationHierarchy: z.array(hierarchyStepSchema).optional(),
+    severitySlaOverrides: z.record(z.any()).optional().nullable(),
     officialSocialHandles: z.record(z.string()).optional()
   });
   const parsed = schema.parse(req.body);
@@ -155,6 +163,38 @@ export async function createDepartment(req, res) {
     req
   });
   res.status(201).json({ success: true, data: created });
+}
+
+export async function updateDepartment(req, res) {
+  const hierarchyStepSchema = z.object({
+    stepOrder: z.number().int().min(1),
+    roleLevel: z.enum(['WARD_AUTHORITY', 'BLOCK_AUTHORITY', 'DEPARTMENT_HEAD', 'NAGAR_PALIKA_HEAD', 'SUPER_ADMIN']),
+    label: z.string().trim().min(2).max(100),
+    escalateAfterHours: z.number().positive()
+  });
+  const schema = z.object({
+    name: z.string().trim().min(2).optional(),
+    handledCategories: z.array(z.enum(ISSUE_CATEGORIES)).optional(),
+    slaHours: z.number().positive().optional(),
+    escalationHierarchy: z.array(hierarchyStepSchema).optional(),
+    severitySlaOverrides: z.record(z.any()).optional().nullable(),
+    officialSocialHandles: z.record(z.string()).optional(),
+    isActive: z.boolean().optional()
+  });
+  const parsed = schema.parse(req.body);
+  const updated = await Department.findByIdAndUpdate(req.params.id, { $set: parsed }, { new: true });
+  if (!updated) throw new NotFoundError('Department not found');
+
+  await recordAuditLog({
+    actorUserId: req.user._id,
+    actorRole: req.user.role,
+    action: 'DEPARTMENT_UPDATED',
+    resourceType: 'Department',
+    resourceId: updated._id,
+    metadata: parsed,
+    req
+  });
+  res.json({ success: true, data: updated });
 }
 
 export async function listCitizensForSuperAdmin(req, res) {
@@ -491,8 +531,29 @@ export async function getPlatformSettings(_req, res) {
 }
 
 export async function updatePlatformSettings(req, res) {
+  const sevWindow = z.object({
+    responseHours: z.number().positive(),
+    resolutionHours: z.number().positive()
+  });
   const schema = z.object({
     enabledCategories: z.array(z.any()).optional(),
+    severitySlas: z
+      .object({
+        CRITICAL: sevWindow,
+        HIGH: sevWindow,
+        MEDIUM: sevWindow,
+        LOW: sevWindow
+      })
+      .partial()
+      .optional(),
+    slaReminderRatio: z.number().min(0.1).max(0.99).optional(),
+    strikePolicy: z
+      .object({
+        maxStrikes: z.number().int().min(1).max(10).optional(),
+        secondStrikeCooldownHours: z.number().min(0).optional()
+      })
+      .optional(),
+    defaultEscalationHierarchy: z.array(z.any()).optional(),
     escalationHours: z
       .object({
         day3: z.number().positive(),

@@ -33,6 +33,8 @@ import { IssueTimelineScreen } from '../screens/IssueTimelineScreen';
 import { SettingsScreen } from '../screens/SettingsScreen';
 import { AccountSecurityScreen } from '../screens/AccountSecurityScreen';
 import { PrivacySettingsScreen } from '../screens/PrivacySettingsScreen';
+import { AuthorityQueueScreen } from '../screens/AuthorityQueueScreen';
+import { AdminModerationScreen } from '../screens/AdminModerationScreen';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -82,6 +84,72 @@ function MainTabs() {
       <Tab.Screen name="Explore" component={ExploreMapScreen} />
       <Tab.Screen name="Report" component={ReportIssueScreen} />
       <Tab.Screen name="MyIssues" component={MyIssuesScreen} options={{ title: 'My issues' }} />
+      <Tab.Screen name="Profile" component={ProfileScreen} />
+    </Tab.Navigator>
+  );
+}
+
+function AuthorityTabs() {
+  return (
+    <Tab.Navigator
+      screenOptions={({ route }) => ({
+        headerShown: false,
+        tabBarActiveTintColor: COLORS.brandGreen,
+        tabBarInactiveTintColor: COLORS.textMuted,
+        tabBarStyle: {
+          backgroundColor: '#FFFFFF',
+          borderTopColor: COLORS.borderSubtle,
+          height: 64,
+          paddingBottom: 8,
+          paddingTop: 6
+        },
+        tabBarIcon: ({ color, focused }) => {
+          const icons = {
+            Queue: focused ? 'briefcase' : 'briefcase-outline',
+            Explore: focused ? 'map' : 'map-outline',
+            Notifications: focused ? 'notifications' : 'notifications-outline',
+            Profile: focused ? 'person' : 'person-outline'
+          };
+          return <Ionicons name={icons[route.name] || 'ellipse'} size={21} color={color} />;
+        }
+      })}
+    >
+      <Tab.Screen name="Queue" component={AuthorityQueueScreen} options={{ title: 'Queue' }} />
+      <Tab.Screen name="Explore" component={ExploreMapScreen} />
+      <Tab.Screen name="Notifications" component={NotificationsScreen} />
+      <Tab.Screen name="Profile" component={ProfileScreen} />
+    </Tab.Navigator>
+  );
+}
+
+function SuperAdminTabs() {
+  return (
+    <Tab.Navigator
+      screenOptions={({ route }) => ({
+        headerShown: false,
+        tabBarActiveTintColor: COLORS.brandGreen,
+        tabBarInactiveTintColor: COLORS.textMuted,
+        tabBarStyle: {
+          backgroundColor: '#FFFFFF',
+          borderTopColor: COLORS.borderSubtle,
+          height: 64,
+          paddingBottom: 8,
+          paddingTop: 6
+        },
+        tabBarIcon: ({ color, focused }) => {
+          const icons = {
+            Moderation: focused ? 'shield-checkmark' : 'shield-checkmark-outline',
+            Queue: focused ? 'layers' : 'layers-outline',
+            Explore: focused ? 'map' : 'map-outline',
+            Profile: focused ? 'person' : 'person-outline'
+          };
+          return <Ionicons name={icons[route.name] || 'ellipse'} size={21} color={color} />;
+        }
+      })}
+    >
+      <Tab.Screen name="Moderation" component={AdminModerationScreen} />
+      <Tab.Screen name="Queue" component={AuthorityQueueScreen} options={{ title: 'All Issues' }} />
+      <Tab.Screen name="Explore" component={ExploreMapScreen} />
       <Tab.Screen name="Profile" component={ProfileScreen} />
     </Tab.Navigator>
   );
@@ -143,7 +211,16 @@ export function AppNavigator() {
           </>
         ) : (
           <>
-            <Stack.Screen name="MainTabs" component={MainTabs} />
+            <Stack.Screen
+              name="MainTabs"
+              component={
+                user.role === 'SUPER_ADMIN'
+                  ? SuperAdminTabs
+                  : user.role === 'AUTHORITY'
+                    ? AuthorityTabs
+                    : MainTabs
+              }
+            />
             <Stack.Screen name="AIReview" component={AIReviewScreen} />
             <Stack.Screen name="Notifications" component={NotificationsScreen} />
             <Stack.Screen name="IssueDetails" component={IssueDetailsScreen} />

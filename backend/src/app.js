@@ -11,6 +11,7 @@ import authRoutes from './routes/authRoutes.js';
 import issueRoutes from './routes/issueRoutes.js';
 import authorityRoutes from './routes/authorityRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
+import moderationRoutes from './routes/moderationRoutes.js';
 import { analyticsRouter, notificationRouter } from './routes/sharedRoutes.js';
 
 export function createApp() {
@@ -74,6 +75,7 @@ export function createApp() {
   app.use('/api/v1/issues', issueRoutes);
   app.use('/api/v1/authority', authorityRoutes);
   app.use('/api/v1/admin', adminRoutes);
+  app.use('/api/v1/moderation', moderationRoutes);
   app.use('/api/v1/notifications', notificationRouter);
   app.use('/api/v1/analytics', analyticsRouter);
 

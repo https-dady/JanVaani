@@ -73,6 +73,7 @@ async function buildUserPayload(user) {
     return {
       id: String(user._id),
       role: user.role,
+      status: user.status || 'ACTIVE',
       isVerified: user.isVerified,
       publicDisplayName: PUBLIC_REPORTER_NAME,
       fullName: identity?.fullName || PUBLIC_REPORTER_NAME,
@@ -80,6 +81,11 @@ async function buildUserPayload(user) {
       anonymousByDefault: profile?.anonymousByDefault ?? true,
       notificationPreferences: profile?.notificationPreferences || {},
       pushTokenCount: Array.isArray(user.expoPushTokens) ? user.expoPushTokens.length : 0,
+      activeStrikeCount: user.activeStrikeCount || 0,
+      totalConfirmedViolations: user.totalConfirmedViolations || 0,
+      restrictedUntil: user.restrictedUntil || null,
+      suspensionReason: user.suspensionReason || '',
+      suspendedAt: user.suspendedAt || null,
       stats: profile?.stats || { totalReports: 0, solvedReports: 0, hypesGiven: 0 },
       community: profile?.defaultWardId
         ? {
@@ -257,7 +263,7 @@ export async function login(req, res) {
     throw new ForbiddenError('Account temporarily locked due to repeated failed login attempts. Try again later.');
   }
 
-  if (user.status !== 'ACTIVE') {
+  if (user.status === 'LOCKED' || (user.status !== 'ACTIVE' && user.role !== ROLES.CITIZEN)) {
     throw new ForbiddenError('Account is suspended or inactive');
   }
 

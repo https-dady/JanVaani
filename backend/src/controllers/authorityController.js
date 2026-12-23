@@ -41,6 +41,7 @@ export async function listScopedIssuesForAuthority(req, res) {
     status,
     category,
     severity,
+    routingStatus,
     escalationLevel,
     isDisputed,
     wardId,
@@ -56,11 +57,12 @@ export async function listScopedIssuesForAuthority(req, res) {
   if (status) query.status = status;
   if (category) query.category = category;
   if (severity) query.severity = severity;
+  if (routingStatus) query.routingStatus = routingStatus;
   if (escalationLevel !== undefined && escalationLevel !== '') {
     query.escalationLevel = { $gte: Number(escalationLevel) };
   }
   if (isDisputed === 'true') query.isDisputed = true;
-  if (departmentId) query.departmentId = departmentId;
+  if (departmentId && !scopeFilter.departmentId && !scopeFilter.$or) query.departmentId = departmentId;
 
   // Narrowing within caller's scope only
   if (nagarPalikaId && req.user.role === ROLES.SUPER_ADMIN) query.nagarPalikaId = nagarPalikaId;
@@ -165,7 +167,10 @@ export async function createSubordinateAuthority(req, res) {
     targetWardId = null;
   }
 
-  if (parsed.authorityLevel === AUTHORITY_LEVELS.WARD_AUTHORITY) {
+  if (parsed.authorityLevel === AUTHORITY_LEVELS.DEPARTMENT_HEAD) {
+    targetBlockId = null;
+    targetWardId = null;
+  } else if (parsed.authorityLevel === AUTHORITY_LEVELS.WARD_AUTHORITY) {
     if (!targetWardId) throw new BadRequestError('wardId is required for Ward authority');
     const ward = await Ward.findOne({
       _id: targetWardId,
@@ -277,12 +282,22 @@ export async function updateAuthorityAccount(req, res) {
   const schema = z.object({
     designation: z.string().trim().min(2).max(100).optional(),
     departmentId: z.string().nullable().optional(),
-    isActive: z.boolean().optional()
+    isActive: z.boolean().optional(),
+    isTemporarilyUnavailable: z.boolean().optional(),
+    unavailableReason: z.string().trim().max(300).optional(),
+    unavailableUntil: z.string().nullable().optional(),
+    backupAuthorityId: z.string().nullable().optional()
   });
   const parsed = schema.parse(req.body);
 
   if (parsed.designation !== undefined) authority.designation = parsed.designation;
   if (parsed.departmentId !== undefined) authority.departmentId = parsed.departmentId;
+  if (parsed.isTemporarilyUnavailable !== undefined) authority.isTemporarilyUnavailable = parsed.isTemporarilyUnavailable;
+  if (parsed.unavailableReason !== undefined) authority.unavailableReason = parsed.unavailableReason;
+  if (parsed.unavailableUntil !== undefined) {
+    authority.unavailableUntil = parsed.unavailableUntil ? new Date(parsed.unavailableUntil) : null;
+  }
+  if (parsed.backupAuthorityId !== undefined) authority.backupAuthorityId = parsed.backupAuthorityId;
   if (parsed.isActive !== undefined) {
     authority.isActive = parsed.isActive;
     await User.findByIdAndUpdate(authority.userId, {

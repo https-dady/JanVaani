@@ -7,7 +7,16 @@ from typing import Any, Dict, List, Optional
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from PIL import Image
 
-from app.civic_analyzer import CONF_THRESHOLD, LABELS, MODEL_NAME, RADIUS_M, SIM_THRESHOLD, analyzer
+from app.civic_analyzer import (
+    CONF_THRESHOLD,
+    LABELS,
+    MODEL_NAME,
+    RADIUS_M,
+    SIM_THRESHOLD,
+    analyzer,
+    compute_perceptual_dhash,
+    extract_exif_metadata,
+)
 from app.db import fetch_nearby_candidates_from_mongo
 
 ML_SERVICE_TOKEN = os.getenv("ML_SERVICE_TOKEN", "dev-ml-service-shared-secret")
@@ -24,11 +33,18 @@ def verify_service_token(x_ml_service_key: Optional[str] = Header(default=None))
         raise HTTPException(status_code=401, detail="Unauthorized ML service request")
 
 
-def _open_image(raw_bytes: bytes) -> Image.Image:
+def _open_raw_and_rgb(raw_bytes: bytes):
     try:
-        return Image.open(io.BytesIO(raw_bytes)).convert("RGB")
+        raw_img = Image.open(io.BytesIO(raw_bytes))
+        rgb_img = raw_img.convert("RGB")
+        return raw_img, rgb_img
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Invalid image file: {exc}") from exc
+
+
+def _open_image(raw_bytes: bytes) -> Image.Image:
+    _, rgb_img = _open_raw_and_rgb(raw_bytes)
+    return rgb_img
 
 
 def _resolve_candidates(candidates_json: Optional[str], lat: float, lon: float) -> List[Dict[str, Any]]:
@@ -136,7 +152,7 @@ async def analyze_report_endpoint(
     _: None = Depends(verify_service_token),
 ) -> Dict[str, Any]:
     raw = await file.read()
-    img = _open_image(raw)
+    raw_img, img = _open_raw_and_rgb(raw)
     candidates = _resolve_candidates(candidates_json, lat, lon)
     try:
         return analyzer.analyze_report(
@@ -145,6 +161,7 @@ async def analyze_report_endpoint(
             lon=lon,
             candidates=candidates,
             selected_category=selected_category,
+            raw_image=raw_img,
         )
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc

@@ -15,6 +15,7 @@ import {
   AuthorityProfile,
   CitizenProfile,
   Comment,
+  Department,
   EscalationHistory,
   Hype,
   Issue,
@@ -27,8 +28,11 @@ import {
 } from '../models/index.js';
 import { canAuthorityAccessIssue } from '../middleware/auth.js';
 import { recordAuditLog } from '../services/auditService.js';
+import { computeIssueSlaDeadlines } from '../services/escalationService.js';
+import { verifyComplaintEvidence } from '../services/evidenceVerificationService.js';
 import { evaluateAndRecordIntegrity } from '../services/integrityService.js';
 import { analyzeReportWithML, verifyResolutionWithML } from '../services/mlClientService.js';
+import { createModerationCaseForIssue } from '../services/moderationService.js';
 import { createNotification, emitSocketEvent, notifyIssueParticipants } from '../services/notificationService.js';
 import { routeIssueToJurisdiction } from '../services/routingService.js';
 import { saveEvidenceMedia } from '../services/storageService.js';
@@ -51,11 +55,12 @@ const createIssueSchema = z.object({
   description: z.string().trim().min(20).max(2000),
   category: z.enum(ISSUE_CATEGORIES),
   severity: z.enum(Object.values(SEVERITY)).default(SEVERITY.MEDIUM),
-  lat: z.coerce.number().min(-90).max(90),
-  lng: z.coerce.number().min(-180).max(180),
-  captureLat: z.coerce.number().min(-90).max(90),
-  captureLng: z.coerce.number().min(-180).max(180),
-  capturedAt: z.string().min(10),
+  lat: z.coerce.number().min(-90).max(90).optional().nullable(),
+  lng: z.coerce.number().min(-180).max(180).optional().nullable(),
+  captureLat: z.coerce.number().min(-90).max(90).optional().nullable(),
+  captureLng: z.coerce.number().min(-180).max(180).optional().nullable(),
+  capturedAt: z.string().optional().nullable(),
+  evidenceSource: z.enum(['LIVE_CAMERA', 'GALLERY', 'LIVE_WEBCAM']).optional(),
   accuracyMeters: z.coerce.number().min(0).optional(),
   addressText: z.string().trim().max(300).default(''),
   landmark: z.string().trim().max(160).default(''),
@@ -64,17 +69,25 @@ const createIssueSchema = z.object({
 });
 
 export async function precheckIssueReport(req, res) {
-  const lat = Number(req.body?.lat ?? req.body?.captureLat);
-  const lng = Number(req.body?.lng ?? req.body?.captureLng);
-  if (Number.isNaN(lat) || Number.isNaN(lng)) {
+  const deviceIntegrity = parseJsonField(req.body?.deviceIntegrity, {});
+  const evidenceSourceRaw = String(req.body?.evidenceSource || deviceIntegrity?.captureSource || 'LIVE_CAMERA').toUpperCase();
+  const evidenceSource = ['LIVE_CAMERA', 'GALLERY', 'LIVE_WEBCAM'].includes(evidenceSourceRaw)
+    ? evidenceSourceRaw
+    : 'LIVE_CAMERA';
+
+  const rawLat = req.body?.lat ?? req.body?.captureLat;
+  const rawLng = req.body?.lng ?? req.body?.captureLng;
+  const lat = rawLat !== undefined && rawLat !== null && rawLat !== '' ? Number(rawLat) : null;
+  const lng = rawLng !== undefined && rawLng !== null && rawLng !== '' ? Number(rawLng) : null;
+
+  if (evidenceSource !== 'GALLERY' && (lat === null || lng === null || Number.isNaN(lat) || Number.isNaN(lng))) {
     throw new BadRequestError('Valid GPS coordinates (lat, lng) are required for AI precheck');
   }
 
-  const captureLat = Number(req.body?.captureLat ?? lat);
-  const captureLng = Number(req.body?.captureLng ?? lng);
+  const captureLat = req.body?.captureLat !== undefined && req.body?.captureLat !== '' ? Number(req.body.captureLat) : lat;
+  const captureLng = req.body?.captureLng !== undefined && req.body?.captureLng !== '' ? Number(req.body.captureLng) : lng;
   const capturedAt = req.body?.capturedAt || new Date().toISOString();
   const accuracyMeters = req.body?.accuracyMeters ? Number(req.body.accuracyMeters) : null;
-  const deviceIntegrity = parseJsonField(req.body?.deviceIntegrity, {});
 
   const integrity = await evaluateAndRecordIntegrity({
     userId: req.user._id,
@@ -85,11 +98,11 @@ export async function precheckIssueReport(req, res) {
     submittedLng: lng,
     capturedAt,
     accuracyMeters,
-    deviceIntegrity
+    deviceIntegrity: { ...deviceIntegrity, captureSource: evidenceSource }
   });
 
   if (!req.file) {
-    throw new BadRequestError('Live camera photograph is required for AI analysis');
+    throw new BadRequestError('Evidence photograph is required for AI analysis');
   }
 
   const selectedCategory = ISSUE_CATEGORIES.includes(req.body?.category) ? req.body.category : null;
@@ -98,12 +111,26 @@ export async function precheckIssueReport(req, res) {
       fileBuffer: req.file.buffer,
       mimeType: req.file.mimetype,
       filename: req.file.originalname,
-      lat,
-      lng,
+      lat: lat ?? 0,
+      lng: lng ?? 0,
       selectedCategory
     }),
     routeIssueToJurisdiction({ lat, lng, category: selectedCategory || 'OTHER' })
   ]);
+
+  const evidenceVerification = await verifyComplaintEvidence({
+    reporterUserId: req.user._id,
+    fileBuffer: req.file.buffer,
+    selectedCategory: selectedCategory || 'OTHER',
+    submittedLat: lat ?? 0,
+    submittedLng: lng ?? 0,
+    captureLat,
+    captureLng,
+    capturedAt,
+    evidenceSource,
+    integrityRecord: integrity,
+    mlResult
+  });
 
   res.json({
     success: true,
@@ -120,15 +147,30 @@ export async function precheckIssueReport(req, res) {
         modelName: mlResult.modelName,
         predictedCategory: mlResult.predictedCategory,
         confidence: mlResult.confidence,
-        needsReview: mlResult.needsReview
+        needsReview: mlResult.needsReview,
+        relevanceScore: mlResult.relevanceAnalysis?.relevanceScore ?? null,
+        categoryAlignmentScore: mlResult.relevanceAnalysis?.categoryAlignmentScore ?? null,
+        likelyScreenshot: Boolean(mlResult.relevanceAnalysis?.likelyScreenshot),
+        verificationStatus: mlResult.relevanceAnalysis?.verificationStatus || 'VERIFIED'
+      },
+      evidenceVerification: {
+        evidenceSource,
+        verificationDecision: evidenceVerification.verificationDecision,
+        shouldHoldForModeration: evidenceVerification.shouldHoldForModeration,
+        reasons: evidenceVerification.reasons,
+        duplicateImageMatches: evidenceVerification.duplicateImageMatches,
+        locationInconsistencies: evidenceVerification.locationInconsistencies
       },
       duplicateCheck: {
         isDuplicate: mlResult.isDuplicate,
         candidates: mlResult.duplicateCandidates
       },
       locationRouting: {
-        routed: Boolean(routingPreview.wardId),
-        routingMethod: routingPreview.routingMethod
+        routed: Boolean(routingPreview.wardId && !routingPreview.requiresAdminReview),
+        routingMethod: routingPreview.routingMethod,
+        routingStatus: routingPreview.routingStatus,
+        requiresAdminReview: Boolean(routingPreview.requiresAdminReview),
+        routingNotes: routingPreview.routingNotes || ''
       }
     }
   });
@@ -137,6 +179,13 @@ export async function precheckIssueReport(req, res) {
 export async function createIssue(req, res) {
   const parsed = createIssueSchema.parse(req.body);
   const deviceIntegrity = parseJsonField(req.body?.deviceIntegrity, {});
+  const evidenceSourceRaw = String(
+    parsed.evidenceSource || deviceIntegrity?.captureSource || 'LIVE_CAMERA'
+  ).toUpperCase();
+  const evidenceSource = ['LIVE_CAMERA', 'GALLERY', 'LIVE_WEBCAM'].includes(evidenceSourceRaw)
+    ? evidenceSourceRaw
+    : 'LIVE_CAMERA';
+
   const uploadFiles = [
     ...(req.files?.photo || []),
     ...(req.files?.photos || []),
@@ -145,19 +194,28 @@ export async function createIssue(req, res) {
   const primaryFile = uploadFiles[0];
 
   if (!primaryFile) {
-    throw new BadRequestError('Live camera photograph is mandatory to submit a civic report');
+    throw new BadRequestError('Photographic evidence is mandatory to submit a civic report');
   }
+
+  const hasSubmittedGps = parsed.lat !== null && parsed.lat !== undefined && parsed.lng !== null && parsed.lng !== undefined;
+  if (evidenceSource !== 'GALLERY' && !hasSubmittedGps) {
+    throw new BadRequestError('GPS coordinates are required for live camera reports');
+  }
+
+  const capturedAtValue = parsed.capturedAt || new Date().toISOString();
+  const captureLatValue = parsed.captureLat ?? parsed.lat ?? null;
+  const captureLngValue = parsed.captureLng ?? parsed.lng ?? null;
 
   const integrity = await evaluateAndRecordIntegrity({
     userId: req.user._id,
     purpose: 'REPORT_SUBMISSION',
-    captureLat: parsed.captureLat,
-    captureLng: parsed.captureLng,
+    captureLat: captureLatValue,
+    captureLng: captureLngValue,
     submittedLat: parsed.lat,
     submittedLng: parsed.lng,
-    capturedAt: parsed.capturedAt,
+    capturedAt: capturedAtValue,
     accuracyMeters: parsed.accuracyMeters ?? null,
-    deviceIntegrity
+    deviceIntegrity: { ...deviceIntegrity, captureSource: evidenceSource }
   });
 
   const [savedMediaList, mlResult, routing, settings] = await Promise.all([
@@ -166,8 +224,8 @@ export async function createIssue(req, res) {
       fileBuffer: primaryFile.buffer,
       mimeType: primaryFile.mimetype,
       filename: primaryFile.originalname,
-      lat: parsed.lat,
-      lng: parsed.lng,
+      lat: parsed.lat ?? 0,
+      lng: parsed.lng ?? 0,
       selectedCategory: parsed.category
     }),
     routeIssueToJurisdiction({
@@ -177,14 +235,52 @@ export async function createIssue(req, res) {
     }),
     PlatformSetting.findOne({ key: 'GLOBAL' }).lean()
   ]);
-  const savedMedia = savedMediaList[0];
 
-  const day3Hours = settings?.escalationHours?.day3 || env.escalationDay3Hours;
+  const evidenceVerification = await verifyComplaintEvidence({
+    reporterUserId: req.user._id,
+    fileBuffer: primaryFile.buffer,
+    selectedCategory: parsed.category,
+    submittedLat: parsed.lat ?? 0,
+    submittedLng: parsed.lng ?? 0,
+    captureLat: captureLatValue,
+    captureLng: captureLngValue,
+    capturedAt: capturedAtValue,
+    evidenceSource,
+    integrityRecord: integrity,
+    mlResult
+  });
+
+  const savedMedia = savedMediaList[0];
+  const department = routing.departmentId
+    ? await Department.findById(routing.departmentId).lean()
+    : null;
+
   const now = new Date();
-  const slaDueAt = new Date(now.getTime() + (routing.slaHours || 72) * 3600 * 1000);
-  const nextEscalationAt = new Date(now.getTime() + day3Hours * 3600 * 1000);
+  const slaWindows = computeIssueSlaDeadlines({
+    severity: parsed.severity,
+    department,
+    settings,
+    now,
+    reopenedCount: 0
+  });
+
+  const isHeld = evidenceVerification.shouldHoldForModeration;
+  const moderationStatus = isHeld
+    ? 'HELD_FOR_REVIEW'
+    : evidenceVerification.needsSoftModerationQueue
+      ? 'PENDING_MODERATION'
+      : 'CLEAR';
+
+  const latestUpdateMessage = isHeld
+    ? 'Report held for verification due to flagged evidence. A moderator will review shortly.'
+    : routing.requiresAdminReview
+      ? 'Report submitted and queued for Super Admin jurisdiction assignment.'
+      : 'Report verified and routed to assigned municipal authority.';
 
   const issueCode = generateIssueCode();
+  const storedLng = hasSubmittedGps ? parsed.lng : 0;
+  const storedLat = hasSubmittedGps ? parsed.lat : 0;
+
   const issue = await Issue.create({
     issueCode,
     reporterUserId: req.user._id,
@@ -195,7 +291,7 @@ export async function createIssue(req, res) {
     category: parsed.category,
     severity: parsed.severity,
     status: ISSUE_STATUS.REPORTED,
-    location: { type: 'Point', coordinates: [parsed.lng, parsed.lat] },
+    location: { type: 'Point', coordinates: [storedLng, storedLat] },
     addressText: parsed.addressText,
     landmark: parsed.landmark,
     nagarPalikaId: routing.nagarPalikaId,
@@ -204,6 +300,13 @@ export async function createIssue(req, res) {
     departmentId: routing.departmentId,
     assignedAuthorityId: routing.assignedAuthorityId,
     routingMethod: routing.routingMethod,
+    routingStatus: routing.routingStatus,
+    routingNotes: routing.routingNotes,
+    candidateWardIds: routing.candidateWardIds || [],
+    evidenceSource,
+    perceptualHash: evidenceVerification.perceptualHash,
+    moderationStatus,
+    moderationReason: evidenceVerification.reasons.join(', '),
     primaryPhotoUrl: savedMedia.url,
     imageEmbedding: Array.isArray(mlResult.embedding) ? mlResult.embedding : undefined,
     aiAnalysis: {
@@ -211,15 +314,21 @@ export async function createIssue(req, res) {
       confidence: mlResult.confidence,
       needsReview: mlResult.needsReview,
       modelName: mlResult.modelName,
-      duplicateCheckedAt: now
+      duplicateCheckedAt: now,
+      relevanceScore: evidenceVerification.relevanceScore,
+      categoryAlignmentScore: evidenceVerification.categoryAlignmentScore,
+      likelyScreenshot: evidenceVerification.likelyScreenshot,
+      verificationDecision: evidenceVerification.verificationDecision,
+      verificationReasons: evidenceVerification.reasons,
+      duplicateImageMatches: evidenceVerification.duplicateImageMatches,
+      locationInconsistencies: evidenceVerification.locationInconsistencies
     },
     escalationLevel: 0,
-    slaDueAt,
-    nextEscalationAt,
-    integrityFlag: integrity.policyAction === 'FLAG_FOR_REVIEW' ? 'FLAGGED' : 'VERIFIED',
-    latestPublicUpdate: routing.wardId
-      ? 'Report verified and routed to assigned Ward Authority.'
-      : 'Report submitted and queued for jurisdiction assignment.'
+    responseDueAt: isHeld ? null : slaWindows.responseDueAt,
+    slaDueAt: isHeld ? null : slaWindows.slaDueAt,
+    nextEscalationAt: isHeld ? null : slaWindows.nextEscalationAt,
+    integrityFlag: isHeld || integrity.policyAction === 'FLAG_FOR_REVIEW' ? 'FLAGGED' : 'VERIFIED',
+    latestPublicUpdate: latestUpdateMessage
   });
 
   const createdMediaDocs = await Promise.all(
@@ -228,13 +337,19 @@ export async function createIssue(req, res) {
         issueId: issue._id,
         uploadedByUserId: req.user._id,
         mediaType: 'REPORT_EVIDENCE',
+        evidenceSource,
         url: m.url,
         storageKey: m.storageKey,
+        originalUrl: m.url,
+        originalStorageKey: m.storageKey,
         mimeType: m.mimeType,
         sizeBytes: m.sizeBytes,
         sha256: m.sha256,
-        capturedAt: new Date(parsed.capturedAt),
-        captureLocation: { type: 'Point', coordinates: [parsed.captureLng, parsed.captureLat] },
+        perceptualHash: idx === 0 ? evidenceVerification.perceptualHash : null,
+        exifMetadata: idx === 0 ? evidenceVerification.exifMetadata : {},
+        mlVerification: idx === 0 ? { verificationDecision: evidenceVerification.verificationDecision, reasons: evidenceVerification.reasons } : {},
+        capturedAt: new Date(capturedAtValue),
+        captureLocation: { type: 'Point', coordinates: [captureLngValue ?? 0, captureLatValue ?? 0] },
         accuracyMeters: parsed.accuracyMeters ?? null,
         embedding: idx === 0 && Array.isArray(mlResult.embedding) ? mlResult.embedding : undefined,
         integrityRecordId: integrity._id
@@ -249,6 +364,8 @@ export async function createIssue(req, res) {
   integrity.issueId = issue._id;
   await integrity.save();
 
+  const mediaUrls = createdMediaDocs.map((m) => m.url);
+
   await Promise.all([
     IssueStatusHistory.create({
       issueId: issue._id,
@@ -257,7 +374,7 @@ export async function createIssue(req, res) {
       changedByUserId: req.user._id,
       changedByRole: req.user.role,
       changedByLabel: PUBLIC_REPORTER_NAME,
-      publicNote: `Issue ${issueCode} submitted with live camera & GPS evidence.`,
+      publicNote: `Issue ${issueCode} submitted with ${evidenceSource === 'GALLERY' ? 'gallery' : 'live camera'} evidence.`,
       timestamp: now
     }),
     CitizenProfile.findOneAndUpdate(
@@ -266,33 +383,61 @@ export async function createIssue(req, res) {
     )
   ]);
 
-  if (routing.assignedAuthorityUserId) {
-    await createNotification({
-      recipientUserId: routing.assignedAuthorityUserId,
-      type: NOTIFICATION_TYPES.ISSUE_CREATED,
-      title: `New Issue Assigned: ${issueCode}`,
-      body: `${issue.title} (${issue.severity}) reported in your jurisdiction.`,
-      issueId: issue._id
+  // Create moderation case when evidence is flagged or uncertain (never punishes automatically)
+  if (evidenceVerification.shouldHoldForModeration || evidenceVerification.needsSoftModerationQueue) {
+    await createModerationCaseForIssue({
+      issue,
+      evidenceVerification,
+      mediaUrls,
+      userId: req.user._id
     });
   }
 
-  emitSocketEvent(
-    [
-      routing.wardId ? `jurisdiction:ward:${String(routing.wardId)}` : null,
-      routing.blockId ? `jurisdiction:block:${String(routing.blockId)}` : null,
-      routing.nagarPalikaId ? `jurisdiction:np:${String(routing.nagarPalikaId)}` : null,
-      'jurisdiction:super_admin'
-    ],
-    'issue:created',
-    {
-      issueId: String(issue._id),
-      issueCode: issue.issueCode,
-      category: issue.category,
-      severity: issue.severity
+  // Strictly route notifications: held complaints wait for moderator clearance; unrouted complaints notify Super Admin
+  if (!isHeld) {
+    if (routing.requiresAdminReview || !routing.assignedAuthorityUserId) {
+      const superAdmins = await User.find({ role: ROLES.SUPER_ADMIN, status: 'ACTIVE' }).select('_id').lean();
+      await Promise.all(
+        superAdmins.map((sa) =>
+          createNotification({
+            recipientUserId: sa._id,
+            type: NOTIFICATION_TYPES.ADMIN_REVIEW_REQUIRED,
+            title: `Jurisdiction Review Required: ${issueCode}`,
+            body: `${issue.title} could not be auto-assigned (${routing.routingNotes || 'unassigned area'}).`,
+            issueId: issue._id,
+            metadata: { routingStatus: routing.routingStatus }
+          })
+        )
+      );
+    } else {
+      await createNotification({
+        recipientUserId: routing.assignedAuthorityUserId,
+        type: NOTIFICATION_TYPES.ISSUE_CREATED,
+        title: `New Issue Assigned: ${issueCode}`,
+        body: `${issue.title} (${issue.severity}) reported in your assigned zone.`,
+        issueId: issue._id,
+        metadata: { wardId: String(routing.wardId), departmentId: String(routing.departmentId) }
+      });
     }
-  );
 
-  // Invalidate cached feeds
+    emitSocketEvent(
+      [
+        routing.wardId ? `jurisdiction:ward:${String(routing.wardId)}` : null,
+        routing.blockId ? `jurisdiction:block:${String(routing.blockId)}` : null,
+        routing.nagarPalikaId ? `jurisdiction:np:${String(routing.nagarPalikaId)}` : null,
+        'jurisdiction:super_admin'
+      ],
+      'issue:created',
+      {
+        issueId: String(issue._id),
+        issueCode: issue.issueCode,
+        category: issue.category,
+        severity: issue.severity,
+        routingStatus: routing.routingStatus
+      }
+    );
+  }
+
   const redis = getRedis();
   const keys = await redis.keys('cache:feed:*');
   if (keys.length) await redis.del(...keys);
@@ -306,12 +451,27 @@ export async function createIssue(req, res) {
 
   res.status(201).json({
     success: true,
-    message: 'Civic issue reported successfully',
+    message: isHeld
+      ? 'Civic report submitted and held for evidence moderation review'
+      : 'Civic issue reported successfully',
     data: {
       issue: sanitizeIssue(populated, {
         viewerUserId: req.user._id,
-        mediaUrls: createdMediaDocs.map((m) => m.url)
+        mediaUrls
       }),
+      evidenceVerification: {
+        verificationDecision: evidenceVerification.verificationDecision,
+        moderationStatus,
+        reasons: evidenceVerification.reasons,
+        duplicateImageMatches: evidenceVerification.duplicateImageMatches,
+        locationInconsistencies: evidenceVerification.locationInconsistencies
+      },
+      routing: {
+        routingMethod: routing.routingMethod,
+        routingStatus: routing.routingStatus,
+        requiresAdminReview: routing.requiresAdminReview,
+        routingNotes: routing.routingNotes
+      },
       duplicateWarning:
         !parsed.confirmedNotDuplicate && mlResult.isDuplicate ? mlResult.duplicateCandidates : []
     }
@@ -336,7 +496,9 @@ export async function getCommunityFeed(req, res) {
   const limitNum = Math.min(50, Math.max(1, Number.parseInt(limit, 10) || 20));
   const skip = (pageNum - 1) * limitNum;
 
-  const filter = {};
+  const filter = {
+    moderationStatus: { $nin: ['HELD_FOR_REVIEW', 'CONFIRMED_VIOLATION'] }
+  };
   if (category && ISSUE_CATEGORIES.includes(category)) filter.category = category;
   if (status && Object.values(ISSUE_STATUS).includes(status)) filter.status = status;
   if (severity && Object.values(SEVERITY).includes(severity)) filter.severity = severity;
@@ -491,6 +653,7 @@ export async function getProgressiveMapIssues(req, res) {
   }
 
   const filter = {
+    moderationStatus: { $nin: ['HELD_FOR_REVIEW', 'CONFIRMED_VIOLATION'] },
     location: {
       $geoWithin: {
         $box: [
@@ -682,6 +845,12 @@ export async function getIssueById(req, res) {
 
   if (!issue) {
     throw new NotFoundError('Issue not found');
+  }
+
+  const isOwner = req.user && String(issue.reporterUserId) === String(req.user._id);
+  const isSuperAdmin = req.user?.role === ROLES.SUPER_ADMIN;
+  if (['HELD_FOR_REVIEW', 'CONFIRMED_VIOLATION'].includes(issue.moderationStatus) && !isOwner && !isSuperAdmin) {
+    throw new ForbiddenError('Complaint is currently held under administrative moderation');
   }
 
   if (req.user?.role === ROLES.AUTHORITY && !canAuthorityAccessIssue(req.user, issue)) {
@@ -948,6 +1117,10 @@ export async function updateIssueStatusByAuthority(req, res) {
   const now = new Date();
   issue.status = parsed.status;
   issue.lastAuthorityActionAt = now;
+  if (!issue.firstResponseAt) {
+    issue.firstResponseAt = now;
+  }
+  issue.slaReminderSentAt = null;
   issue.latestPublicUpdate = parsed.publicNote;
 
   if (parsed.slaDueAt) {
@@ -955,9 +1128,11 @@ export async function updateIssueStatusByAuthority(req, res) {
     if (!Number.isNaN(dt.getTime())) issue.slaDueAt = dt;
   }
 
-  // Moving to IN_PROGRESS satisfies initial Day-3 unacknowledged trigger; set next SLA check at Day 5/9
+  // Moving to IN_PROGRESS satisfies initial response SLA; advance next escalation check cleanly
   if (parsed.status === ISSUE_STATUS.IN_PROGRESS && issue.escalationLevel === 0) {
-    const day5At = new Date(new Date(issue.createdAt).getTime() + env.escalationDay5Hours * 3600 * 1000);
+    const settings = await PlatformSetting.findOne({ key: 'GLOBAL' }).lean();
+    const day5Hrs = settings?.escalationHours?.day5 || env.escalationDay5Hours;
+    const day5At = new Date(new Date(issue.createdAt).getTime() + day5Hrs * 3600 * 1000);
     if (day5At > now) issue.nextEscalationAt = day5At;
   }
 
@@ -1324,6 +1499,9 @@ export async function verifyResolutionByCitizen(req, res) {
   issue.isDisputed = true;
   issue.reopenedCount = (issue.reopenedCount || 0) + 1;
   issue.verificationDeadline = null;
+  issue.lastAuthorityActionAt = now;
+  issue.slaReminderSentAt = null;
+  issue.slaBreachedAt = null;
   issue.nextEscalationAt = new Date(now.getTime() + fastTrackHrs * 3600 * 1000);
   issue.latestPublicUpdate = `Citizen rejected resolution with new evidence (${rejectionReason}). Flagged for dispute review.`;
   await issue.save();

@@ -71,6 +71,24 @@ const authorityProfileSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
       index: true
+    },
+    isTemporarilyUnavailable: {
+      type: Boolean,
+      default: false,
+      index: true
+    },
+    unavailableReason: {
+      type: String,
+      default: ''
+    },
+    unavailableUntil: {
+      type: Date,
+      default: null
+    },
+    backupAuthorityId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'AuthorityProfile',
+      default: null
     }
   },
   { timestamps: true }

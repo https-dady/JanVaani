@@ -169,9 +169,15 @@ export function JurisdictionsPage() {
   );
 }
 
+const ROLE_LEVELS = ['WARD_AUTHORITY', 'BLOCK_AUTHORITY', 'DEPARTMENT_HEAD', 'NAGAR_PALIKA_HEAD', 'SUPER_ADMIN'];
+
 export function DepartmentsPage() {
   const [depts, setDepts] = useState([]);
   const [form, setForm] = useState({ name: '', code: '', slaHours: '48', xHandle: '' });
+  const [editingId, setEditingId] = useState(null);
+  const [editHierarchy, setEditHierarchy] = useState([]);
+  const [editSlaHours, setEditSlaHours] = useState('48');
+  const [msg, setMsg] = useState('');
 
   const load = async () => {
     const res = await api.get('/admin/departments');
@@ -184,6 +190,7 @@ export function DepartmentsPage() {
 
   const handleCreate = async (e) => {
     e.preventDefault();
+    setMsg('');
     await api.post('/admin/departments', {
       name: form.name,
       code: form.code,
@@ -191,12 +198,50 @@ export function DepartmentsPage() {
       officialSocialHandles: { x: form.xHandle }
     });
     setForm({ name: '', code: '', slaHours: '48', xHandle: '' });
+    setMsg('Department created.');
+    await load();
+  };
+
+  const openEditor = (dept) => {
+    setEditingId(dept._id);
+    setEditSlaHours(String(dept.slaHours || 48));
+    const current = (dept.escalationHierarchy || []).length
+      ? dept.escalationHierarchy.map((s) => ({
+          stepOrder: Number(s.stepOrder || 1),
+          roleLevel: s.roleLevel || 'BLOCK_AUTHORITY',
+          label: s.label || s.roleLevel,
+          escalateAfterHours: Number(s.escalateAfterHours || 24)
+        }))
+      : [
+          { stepOrder: 1, roleLevel: 'BLOCK_AUTHORITY', label: 'Block Officer Review', escalateAfterHours: 72 },
+          { stepOrder: 2, roleLevel: 'DEPARTMENT_HEAD', label: 'Department Head', escalateAfterHours: 120 },
+          { stepOrder: 3, roleLevel: 'NAGAR_PALIKA_HEAD', label: 'Municipal Commissioner', escalateAfterHours: 168 },
+          { stepOrder: 4, roleLevel: 'SUPER_ADMIN', label: 'Super Admin Oversight', escalateAfterHours: 216 }
+        ];
+    setEditHierarchy(current);
+  };
+
+  const handleSaveHierarchy = async (deptId) => {
+    setMsg('');
+    await api.patch(`/admin/departments/${deptId}`, {
+      slaHours: Number(editSlaHours) || 48,
+      escalationHierarchy: editHierarchy.map((step, idx) => ({
+        stepOrder: idx + 1,
+        roleLevel: step.roleLevel,
+        label: step.label.trim() || step.roleLevel,
+        escalateAfterHours: Math.max(1, Number(step.escalateAfterHours) || 24)
+      }))
+    });
+    setEditingId(null);
+    setMsg('Department escalation hierarchy & SLA updated.');
     await load();
   };
 
   return (
     <div className="space-y-5">
-      <h1 className="text-2xl font-extrabold text-slate-900">Municipal Departments</h1>
+      <h1 className="text-2xl font-extrabold text-slate-900">Municipal Departments & Escalation Hierarchies</h1>
+      {msg ? <div className="p-3 rounded-xl bg-[#E5F5ED] text-[#0A5E49] text-xs font-bold">{msg}</div> : null}
+
       <form onSubmit={handleCreate} className="bg-white rounded-2xl border p-4 grid grid-cols-1 sm:grid-cols-5 gap-3">
         <input required className="border rounded-xl px-3 h-10 text-sm" placeholder="Department Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
         <input required className="border rounded-xl px-3 h-10 text-sm" placeholder="Code" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} />
@@ -205,14 +250,118 @@ export function DepartmentsPage() {
         <button className="rounded-full bg-[#FD8549] text-black text-xs font-extrabold h-10">Add Department</button>
       </form>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {depts.map((d) => (
-          <div key={d._id} className="bg-white rounded-2xl border p-4">
-            <div className="text-xs font-extrabold text-[#0E7A5F]">{d.code} • SLA {d.slaHours}h</div>
-            <div className="font-extrabold text-slate-900 mt-1">{d.name}</div>
-            <div className="text-xs text-slate-500 mt-2">
-              Categories: {(d.handledCategories || []).join(', ') || 'General'}
+          <div key={d._id} className="bg-white rounded-2xl border p-4 space-y-3">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="text-xs font-extrabold text-[#0E7A5F]">{d.code} • Default SLA {d.slaHours}h</div>
+                <div className="font-extrabold text-slate-900 mt-1">{d.name}</div>
+                <div className="text-xs text-slate-500 mt-1">
+                  Categories: {(d.handledCategories || []).join(', ') || 'General'}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => (editingId === d._id ? setEditingId(null) : openEditor(d))}
+                className="px-3 py-1.5 rounded-full bg-slate-900 text-white text-xs font-bold shrink-0"
+              >
+                {editingId === d._id ? 'Close' : 'Configure Hierarchy'}
+              </button>
             </div>
+
+            {editingId === d._id ? (
+              <div className="pt-3 border-t space-y-3">
+                <div className="flex items-center gap-3">
+                  <label className="text-xs font-bold text-slate-700">Base SLA Hours:</label>
+                  <input
+                    type="number"
+                    min="1"
+                    className="border rounded-xl px-2.5 h-8 w-24 text-xs"
+                    value={editSlaHours}
+                    onChange={(e) => setEditSlaHours(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-2">
+                  {editHierarchy.map((step, sIdx) => (
+                    <div key={sIdx} className="grid grid-cols-12 gap-2 items-center bg-slate-50 p-2 rounded-xl border">
+                      <span className="col-span-1 text-xs font-extrabold text-slate-600">#{sIdx + 1}</span>
+                      <select
+                        className="col-span-4 border rounded-lg px-2 h-8 text-xs bg-white"
+                        value={step.roleLevel}
+                        onChange={(e) =>
+                          setEditHierarchy((prev) =>
+                            prev.map((row, idx) => (idx === sIdx ? { ...row, roleLevel: e.target.value } : row))
+                          )
+                        }
+                      >
+                        {ROLE_LEVELS.map((rl) => (
+                          <option key={rl} value={rl}>{rl}</option>
+                        ))}
+                      </select>
+                      <input
+                        className="col-span-4 border rounded-lg px-2 h-8 text-xs bg-white"
+                        placeholder="Escalation label"
+                        value={step.label}
+                        onChange={(e) =>
+                          setEditHierarchy((prev) =>
+                            prev.map((row, idx) => (idx === sIdx ? { ...row, label: e.target.value } : row))
+                          )
+                        }
+                      />
+                      <input
+                        type="number"
+                        min="1"
+                        className="col-span-2 border rounded-lg px-2 h-8 text-xs bg-white"
+                        title="Escalate after hours"
+                        value={step.escalateAfterHours}
+                        onChange={(e) =>
+                          setEditHierarchy((prev) =>
+                            prev.map((row, idx) => (idx === sIdx ? { ...row, escalateAfterHours: Number(e.target.value) } : row))
+                          )
+                        }
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setEditHierarchy((prev) => prev.filter((_, idx) => idx !== sIdx))}
+                        className="col-span-1 text-rose-600 text-xs font-extrabold"
+                        title="Remove step"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                </div>
+                <div className="flex items-center justify-between pt-1">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setEditHierarchy((prev) => [
+                        ...prev,
+                        { stepOrder: prev.length + 1, roleLevel: 'DEPARTMENT_HEAD', label: 'Senior Review', escalateAfterHours: 96 }
+                      ])
+                    }
+                    className="px-3 py-1.5 rounded-full border border-slate-300 text-xs font-bold"
+                  >
+                    + Add Tier
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSaveHierarchy(d._id)}
+                    className="px-4 py-1.5 rounded-full bg-[#0E7A5F] text-white text-xs font-extrabold"
+                  >
+                    Save Hierarchy
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="text-xs text-slate-600">
+                Hierarchy:{' '}
+                {(d.escalationHierarchy || []).length
+                  ? d.escalationHierarchy.map((s) => `${s.roleLevel} (${s.escalateAfterHours}h)`).join(' → ')
+                  : 'Platform Default (Day 3 → 5 → 7 → 9)'}
+              </div>
+            )}
           </div>
         ))}
       </div>

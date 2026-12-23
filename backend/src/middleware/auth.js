@@ -75,6 +75,7 @@ async function resolveAuthenticatedUser(token) {
       id: String(user._id),
       role: user.role,
       status: user.status,
+      restrictedUntil: user.restrictedUntil || null,
       tokenVersion: user.tokenVersion ?? 0,
       isVerified: user.isVerified,
       authorityProfile
@@ -87,7 +88,7 @@ async function resolveAuthenticatedUser(token) {
     }
   }
 
-  if (subject.status !== 'ACTIVE') {
+  if (subject.status === 'LOCKED' || (subject.status !== 'ACTIVE' && subject.role !== ROLES.CITIZEN)) {
     throw new ForbiddenError('Account is suspended or locked', 'ACCOUNT_INACTIVE');
   }
   if ((subject.tokenVersion ?? 0) !== (decoded.tv ?? 0)) {
@@ -101,8 +102,39 @@ async function resolveAuthenticatedUser(token) {
     id: subject.id,
     _id: toObjectIdIfValid(subject.id),
     role: subject.role,
+    status: subject.status,
+    restrictedUntil: subject.restrictedUntil ? new Date(subject.restrictedUntil) : null,
     isVerified: subject.isVerified,
     authorityProfile: hydrateAuthorityProfile(subject.authorityProfile)
+  };
+}
+
+/**
+ * Blocks suspended citizens (and Strike-2 cooldown citizens on report submission) at the backend API layer
+ * while preserving their read access to existing reports, notifications, verification, and appeal filing.
+ */
+export function requireNotSuspended({ enforceCooldown = false } = {}) {
+  return (req, _res, next) => {
+    if (!req.user) {
+      return next(new UnauthorizedError('Authentication required'));
+    }
+    if (req.user.status === 'SUSPENDED') {
+      return next(
+        new ForbiddenError(
+          'Your account is suspended due to confirmed policy violations. Existing reports remain preserved and you may submit an appeal.',
+          'ACCOUNT_SUSPENDED'
+        )
+      );
+    }
+    if (enforceCooldown && req.user.restrictedUntil && req.user.restrictedUntil > new Date()) {
+      return next(
+        new ForbiddenError(
+          `Your account is temporarily restricted from new submissions until ${req.user.restrictedUntil.toISOString()}.`,
+          'ACCOUNT_TEMP_RESTRICTED'
+        )
+      );
+    }
+    return next();
   };
 }
 
@@ -165,14 +197,30 @@ export function buildAuthorityScopeFilter(reqUser) {
   if (reqUser.role !== ROLES.AUTHORITY || !reqUser.authorityProfile) return { _id: null };
 
   const prof = reqUser.authorityProfile;
+  const deptFilter = prof.departmentId
+    ? { $or: [{ departmentId: prof.departmentId }, { assignedAuthorityId: prof._id }] }
+    : {};
+
+  // Non-SuperAdmin authorities must never see complaints held pending moderation
+  const visibilityFilter = { moderationStatus: { $nin: ['HELD_FOR_REVIEW', 'CONFIRMED_VIOLATION'] } };
+
   if (prof.authorityLevel === AUTHORITY_LEVELS.NAGAR_PALIKA_HEAD) {
-    return { nagarPalikaId: prof.nagarPalikaId };
+    return { nagarPalikaId: prof.nagarPalikaId, ...deptFilter, ...visibilityFilter };
+  }
+  if (prof.authorityLevel === AUTHORITY_LEVELS.DEPARTMENT_HEAD) {
+    return { nagarPalikaId: prof.nagarPalikaId, ...deptFilter, ...visibilityFilter };
   }
   if (prof.authorityLevel === AUTHORITY_LEVELS.BLOCK_AUTHORITY) {
-    return { nagarPalikaId: prof.nagarPalikaId, blockId: prof.blockId };
+    return { nagarPalikaId: prof.nagarPalikaId, blockId: prof.blockId, ...deptFilter, ...visibilityFilter };
   }
   if (prof.authorityLevel === AUTHORITY_LEVELS.WARD_AUTHORITY) {
-    return { nagarPalikaId: prof.nagarPalikaId, blockId: prof.blockId, wardId: prof.wardId };
+    return {
+      nagarPalikaId: prof.nagarPalikaId,
+      blockId: prof.blockId,
+      wardId: prof.wardId,
+      ...deptFilter,
+      ...visibilityFilter
+    };
   }
   return { _id: null };
 }
@@ -181,13 +229,25 @@ export function canAuthorityAccessIssue(reqUser, issue) {
   if (!reqUser || !issue) return false;
   if (reqUser.role === ROLES.SUPER_ADMIN) return true;
   if (reqUser.role !== ROLES.AUTHORITY || !reqUser.authorityProfile) return false;
+  if (['HELD_FOR_REVIEW', 'CONFIRMED_VIOLATION'].includes(issue.moderationStatus)) return false;
 
   const prof = reqUser.authorityProfile;
   const issueNp = String(issue.nagarPalikaId?._id || issue.nagarPalikaId || '');
   const issueBlock = String(issue.blockId?._id || issue.blockId || '');
   const issueWard = String(issue.wardId?._id || issue.wardId || '');
+  const issueDept = String(issue.departmentId?._id || issue.departmentId || '');
+  const issueAssigned = String(issue.assignedAuthorityId?._id || issue.assignedAuthorityId || '');
+
+  if (prof.departmentId) {
+    const deptMatches =
+      issueDept === String(prof.departmentId) || issueAssigned === String(prof._id);
+    if (!deptMatches) return false;
+  }
 
   if (prof.authorityLevel === AUTHORITY_LEVELS.NAGAR_PALIKA_HEAD) {
+    return issueNp === String(prof.nagarPalikaId);
+  }
+  if (prof.authorityLevel === AUTHORITY_LEVELS.DEPARTMENT_HEAD) {
     return issueNp === String(prof.nagarPalikaId);
   }
   if (prof.authorityLevel === AUTHORITY_LEVELS.BLOCK_AUTHORITY) {
@@ -209,7 +269,11 @@ export function canManageAuthorityLevel(creatorUser, targetLevel) {
 
   const level = creatorUser.authorityProfile.authorityLevel;
   if (level === AUTHORITY_LEVELS.NAGAR_PALIKA_HEAD) {
-    return targetLevel === AUTHORITY_LEVELS.BLOCK_AUTHORITY || targetLevel === AUTHORITY_LEVELS.WARD_AUTHORITY;
+    return (
+      targetLevel === AUTHORITY_LEVELS.DEPARTMENT_HEAD ||
+      targetLevel === AUTHORITY_LEVELS.BLOCK_AUTHORITY ||
+      targetLevel === AUTHORITY_LEVELS.WARD_AUTHORITY
+    );
   }
   if (level === AUTHORITY_LEVELS.BLOCK_AUTHORITY) {
     return targetLevel === AUTHORITY_LEVELS.WARD_AUTHORITY;

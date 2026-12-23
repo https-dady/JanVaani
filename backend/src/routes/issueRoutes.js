@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import * as issueCtrl from '../controllers/issueController.js';
 import { ROLES } from '../config/constants.js';
-import { optionalAuth, requireAuth, requireRole } from '../middleware/auth.js';
+import { optionalAuth, requireAuth, requireNotSuspended, requireRole } from '../middleware/auth.js';
 import { createRateLimiter } from '../middleware/rateLimit.js';
 import { uploadReportEvidencePhotos, uploadSingleEvidencePhoto } from '../services/storageService.js';
 import { asyncHandler } from '../utils/errors.js';
@@ -22,6 +22,7 @@ router.get('/my', requireAuth, requireRole(ROLES.CITIZEN), asyncHandler(issueCtr
 router.post(
   '/precheck',
   requireAuth,
+  requireNotSuspended({ enforceCooldown: true }),
   reportLimiter,
   uploadSingleEvidencePhoto,
   asyncHandler(issueCtrl.precheckIssueReport)
@@ -31,17 +32,18 @@ router.post(
   '/',
   requireAuth,
   requireRole(ROLES.CITIZEN),
+  requireNotSuspended({ enforceCooldown: true }),
   reportLimiter,
   uploadReportEvidencePhotos,
   asyncHandler(issueCtrl.createIssue)
 );
 
 router.get('/:id', optionalAuth, asyncHandler(issueCtrl.getIssueById));
-router.post('/:id/hype', requireAuth, asyncHandler(issueCtrl.addHype));
-router.delete('/:id/hype', requireAuth, asyncHandler(issueCtrl.removeHype));
-router.post('/:id/comments', requireAuth, asyncHandler(issueCtrl.addComment));
-router.patch('/comments/:commentId', requireAuth, asyncHandler(issueCtrl.editComment));
-router.delete('/comments/:commentId', requireAuth, asyncHandler(issueCtrl.deleteComment));
+router.post('/:id/hype', requireAuth, requireNotSuspended(), asyncHandler(issueCtrl.addHype));
+router.delete('/:id/hype', requireAuth, requireNotSuspended(), asyncHandler(issueCtrl.removeHype));
+router.post('/:id/comments', requireAuth, requireNotSuspended(), asyncHandler(issueCtrl.addComment));
+router.patch('/comments/:commentId', requireAuth, requireNotSuspended(), asyncHandler(issueCtrl.editComment));
+router.delete('/comments/:commentId', requireAuth, requireNotSuspended(), asyncHandler(issueCtrl.deleteComment));
 router.post('/:id/share', optionalAuth, asyncHandler(issueCtrl.recordShare));
 
 router.patch(

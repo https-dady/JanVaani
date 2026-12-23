@@ -1,17 +1,32 @@
 # JanVaani — Comprehensive Test & Verification Results (`TEST_RESULTS.md`)
 
-**Final Verification Date:** 2026-12-22  
-**All automated test suites & production builds below were executed AFTER the final code edits.**
+**Final Verification Date:** 2026-12-23  
+**All automated test suites, production builds, and Docker container builds below were executed AFTER the final source edits.**
 
 ---
 
-## 1. Automated Test Suite Summary
+## 1. Automated Test Suite Summary (2026-12-23 Latest Run)
 
 | Suite / Command | Framework | Result | Coverage Highlights |
 |---|---|---|---|
-| **Backend Integration & Security** (`cd backend; npm test`) | Vitest 2.1.9 + Supertest + `MongoMemoryServer` | **3 files, 13/13 passed** (`19.72s`) | OTP signup/login/forgot-password, refresh token reuse revocation, live-camera geo/mock check, PII masking & audited reveal, 3-tier jurisdiction isolation, resolution/rejection/re-resolution flow, Day 3–9 escalation & 3-day expiry sweep, multi-photo `mediaUrls`, social feed `latest`/`relevant` sorting & pagination, anonymized share metadata, CORS, ReDoS regex escape, malformed JSON (`400 INVALID_JSON`), NoSQL `$ne` rejection, invalid map bbox, spoofed/9MB uploads, 8-way concurrent Hype & 5-way concurrent Verification atomic locks, production secret checks. |
-| **Python CLIP ML Service** (`cd ml-service; .\.venv\Scripts\python.exe -m pytest -v`) | Pytest 9.2.0 + FastAPI `TestClient` + `openai/clip-vit-base-patch32` | **6/6 passed** (`22.82s`) | Auth key check (`401`), `/health` & model info, Haversine accuracy, `/analyze-report`, `/classify-image`, `/detect-duplicate`, `/verify-resolution`, and real CLIP weights (`test_real_clip.py`: same-image dup `>=0.99`, same-location different-category non-dup `False`, >300m non-dup `False`, shifted image dup `True`, before/after change detection). |
-| **Citizen Mobile UI & Social Feed Regression** (`cd mobile; npm test -- --forceExit`) | Jest 29.7 + `jest-expo` + React Native Testing Library | **1 suite, 6/6 passed** (`27.979s`) | `SplashScreen -> Welcome` flow, `LoginScreen` -> `ForgotPassword`, Instagram-inspired `HomeScreen` social feed & Hype toggle (`react-native-webview` & `expo-clipboard` mocks), `ReportIssueScreen` (all 10 civic categories verified), `IssueDetailsScreen` error recovery with visible `Retry` button, `ExploreMapScreen` severity/status filter modal + `MyIssuesScreen` tab switching + `ProfileScreen` stats (zero console/React `act(...)` warnings). |
+| **Backend Integration, Security & Critical Workflows** (`cd backend; npm test`) | Vitest 2.1.9 + Supertest + `MongoMemoryServer` | **5 files, 21/21 passed** (`11.45s`) | Covers `push-notifications.test.js` (`4`), `auth-and-precheck.test.js` (`2`), `security-and-edge-cases.test.js` (`4`), `janvaani.test.js` (`7`), and `critical-requirements.test.js` (`4`): Zone+Department routing isolation (Ward 1 Roads vs Ward 2 Sanitation), overlapping polygon disambiguation, missing/unassigned GPS Admin Review Queue, configurable Department escalation hierarchies & single SLA reminders without duplicates or verifying-state escalation, CLIP irrelevant/screenshot flagging without auto-striking, cross-account perceptual dHash reuse, Moderator dismiss vs 3-strike policy (Warn -> Strike 2 Cooldown -> Strike 3 Auto-Suspend), and Citizen Appeal reinstatement. |
+| **Python CLIP ML Service** (`cd ml-service; .\.venv\Scripts\python.exe -m pytest -v`) | Pytest 9.2.0 + FastAPI `TestClient` + `openai/clip-vit-base-patch32` | **7/7 passed** (`11.72s`) | Auth key check (`401`), `/health` & model info, Haversine precision, `/analyze-report`, `/classify-image`, `/detect-duplicate`, `/verify-resolution`, perceptual 64-bit dHash & quality/EXIF helpers (`test_perceptual_dhash_and_quality_metadata`), and real CLIP weights (`test_real_clip.py`). |
+| **Mobile Citizen, Authority & Super Admin Regression** (`cd mobile; npm test -- --forceExit`) | Jest 29.7 + `jest-expo` + React Native Testing Library | **3 suites, 14/14 passed** (`5.688s`) | `pushNotifications.test.js` (role isolation for `SUPER_ADMIN`/`AUTHORITY` + citizen Expo token registration & error handling), `screens.test.js` (Social Feed `HomeScreen`, Hype, Map, All 10 categories, error retries), and `roleAndModeration.test.js` (`AccountSecurityScreen` suspended citizen strikes + appeals submission, `AuthorityQueueScreen` SLA overdue + status action, `AdminModerationScreen` Super Admin dismiss/strike review, and `ReportIssueScreen` Live Camera + Gallery option). |
+
+---
+
+## 2. Live Docker Stack & Bundle Verification (2026-12-23)
+
+- **Rebuilt Live Containers (`docker compose up -d --build backend ml-service admin-web`):** All `5` Compose services running (`janvaani-admin-web` `:5173`, `janvaani-backend` `:5000`, `janvaani-ml` `:8000`, `janvaani-mongo:healthy` `:27019`, `janvaani-redis:healthy` `:6381`).
+- **Live HTTP Checks:**
+  - `GET http://127.0.0.1:5000/health` -> `200` (`{"success":true,"service":"janvaani-backend","environment":"development",...}`).
+  - `GET http://127.0.0.1:5000/api/v1/moderation/cases` (unauthenticated) -> `401` (Moderation router mounted & JWT-protected).
+  - `GET http://127.0.0.1:8000/health` (without key) -> `401 {"detail":"Unauthorized ML service request"}`.
+  - `GET http://127.0.0.1:5173` -> `200 OK`.
+- **Admin Web Production Build (`cd admin-web; npm run build`):** `vite v6.4.6` transformed `2,049` modules in `6.39s` (`dist/index.html 0.77 kB`, `dist/assets/index-yAKfYnun.css 91.49 kB`, `dist/assets/index-BEgyltK0.js 1,529.83 kB`).
+- **Mobile Expo Android Bundle Export (`npx expo export --platform android --output-dir .expo-verify`):** `Android Bundled 21256ms index.js (1417 modules)`, `_expo/static/js/android/index-d6ba2ae468a9daabd14093601b7f2534.hbc (4.42 MB)`, `36` assets (temporary `.expo-verify` deleted post-check).
+
+*(Historical 2026-12-22 Full-Stack Script & Browser QA Baseline preserved below for reference)*
 
 ---
 

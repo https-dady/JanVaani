@@ -19,6 +19,7 @@ import { CATEGORIES, COLORS, RADIUS } from '../theme/tokens';
 import { showAlert } from '../utils/alerts';
 import { captureVerifiedLocationAndIntegrity } from '../utils/deviceIntegrity';
 import { uploadMultipart } from '../utils/formDataUpload';
+import { pickGalleryImageEvidence } from '../utils/galleryPicker';
 
 export function ReportIssueScreen({ navigation, route }) {
   const [category, setCategory] = useState('ROAD_POTHOLE');
@@ -80,6 +81,7 @@ export function ReportIssueScreen({ navigation, route }) {
         '/issues/precheck',
         {
           category,
+          evidenceSource: capture.evidenceSource || 'LIVE_CAMERA',
           lat: String(capture.latitude),
           lng: String(capture.longitude),
           captureLat: String(capture.latitude),
@@ -103,6 +105,12 @@ export function ReportIssueScreen({ navigation, route }) {
         precheck: resData.data
       });
     } catch (err) {
+      const code = err.response?.data?.code;
+      if (code === 'ACCOUNT_SUSPENDED' || code === 'ACCOUNT_TEMP_RESTRICTED') {
+        showAlert('Reporting Restricted', err.response?.data?.message || 'Check Account Security for strikes & appeals.');
+        navigation.navigate('AccountSecurity');
+        return;
+      }
       showAlert(
         'AI Precheck Error',
         err.response?.data?.message || err.message || 'Unable to verify captured evidence. Try recapturing on site.'
@@ -154,16 +162,17 @@ export function ReportIssueScreen({ navigation, route }) {
           ))}
         </View>
 
-        <Text style={styles.label}>Photo evidence (Live Camera Only)</Text>
+        <Text style={styles.label}>Photo evidence (Live Camera Recommended)</Text>
         <TouchableOpacity style={styles.photoCard} onPress={() => setCameraOpen(true)}>
           {capture ? (
             <View style={styles.capturedRow}>
               <Image source={{ uri: capture.uri }} style={styles.thumb} />
               <View style={{ flex: 1 }}>
-                <Text style={styles.photoTitle}>Live photo captured</Text>
+                <Text style={styles.photoTitle}>
+                  {capture.evidenceSource === 'GALLERY' ? 'Gallery photo attached' : 'Live photo captured'}
+                </Text>
                 <Text style={styles.photoSub}>
-                  GPS locked ({capture.latitude.toFixed(4)}, {capture.longitude.toFixed(4)}) • ±
-                  {Math.round(capture.accuracyMeters)}m
+                  {capture.evidenceSource === 'GALLERY' ? 'Source: GALLERY' : 'Source: LIVE CAMERA'} • GPS ({capture.latitude.toFixed(4)}, {capture.longitude.toFixed(4)})
                 </Text>
               </View>
               <Text style={styles.changeLink}>Retake</Text>
@@ -175,10 +184,26 @@ export function ReportIssueScreen({ navigation, route }) {
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.photoTitle}>Tap to capture live photo</Text>
-                <Text style={styles.photoSub}>Gallery uploads are disabled for evidence integrity</Text>
+                <Text style={styles.photoSub}>Highest verification trust with GPS lock</Text>
               </View>
             </View>
           )}
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          testID="gallery-upload-btn"
+          style={[styles.photoCard, { marginTop: 8, backgroundColor: '#FAF8F3' }]}
+          onPress={async () => {
+            const picked = await pickGalleryImageEvidence();
+            if (picked) setCapture(picked);
+          }}
+        >
+          <View style={styles.capturedRow}>
+            <Ionicons name="images-outline" size={18} color={COLORS.textSecondary} />
+            <Text style={styles.photoSub}>
+              Or choose previously captured photo from gallery (lower trust, checked for reuse & consistency)
+            </Text>
+          </View>
         </TouchableOpacity>
 
         <Text style={styles.label}>Location</Text>
@@ -253,7 +278,7 @@ export function ReportIssueScreen({ navigation, route }) {
       <LiveCameraModal
         visible={cameraOpen}
         onClose={() => setCameraOpen(false)}
-        onCapture={(data) => setCapture(data)}
+        onCapture={(data) => setCapture({ ...data, evidenceSource: 'LIVE_CAMERA' })}
         title="Capture Issue Evidence"
       />
     </SafeAreaView>

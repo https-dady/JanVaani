@@ -20,39 +20,58 @@ function mlHeaders() {
 }
 
 /**
- * Fetches nearby active issues (within radiusM) including embeddings so the ML service
- * or backend fallback can perform persistent DB-backed duplicate detection.
+ * Fetches nearby active issues AND any recent perceptual-hash / embedding candidates
+ * so the ML service can check both local duplicate reports and cross-location image reuse.
  */
-async function fetchNearbyCandidateEmbeddings({ lat, lng, radiusM = 75 }) {
-  const nearby = await Issue.find({
-    status: { $nin: ['SOLVED'] },
-    location: {
-      $nearSphere: {
-        $geometry: { type: 'Point', coordinates: [lng, lat] },
-        $maxDistance: radiusM
-      }
-    }
-  })
-    .select('_id issueCode title category status hypeCount primaryPhotoUrl location imageEmbedding')
-    .limit(25)
-    .lean();
+async function fetchCandidatePool({ lat, lng, radiusM = 75 }) {
+  const hasGeo = Number.isFinite(Number(lat)) && Number.isFinite(Number(lng));
+  const [nearby, recentCitywide] = await Promise.all([
+    hasGeo
+      ? Issue.find({
+          status: { $nin: ['SOLVED'] },
+          location: {
+            $nearSphere: {
+              $geometry: { type: 'Point', coordinates: [Number(lng), Number(lat)] },
+              $maxDistance: radiusM
+            }
+          }
+        })
+          .select('_id issueCode title category status hypeCount primaryPhotoUrl location imageEmbedding perceptualHash')
+          .limit(25)
+          .lean()
+      : Promise.resolve([]),
+    Issue.find({ perceptualHash: { $ne: null } })
+      .sort({ createdAt: -1 })
+      .select('_id issueCode title category status hypeCount primaryPhotoUrl location imageEmbedding perceptualHash')
+      .limit(30)
+      .lean()
+  ]);
 
-  return nearby.map((doc) => ({
-    issue_id: String(doc._id),
-    issue_code: doc.issueCode,
-    title: doc.title,
-    category: doc.category,
-    status: doc.status,
-    hype_count: doc.hypeCount || 0,
-    photo_url: doc.primaryPhotoUrl || '',
-    lat: doc.location.coordinates[1],
-    lon: doc.location.coordinates[0],
-    embedding: Array.isArray(doc.imageEmbedding) ? doc.imageEmbedding : null
-  }));
+  const seenIds = new Set();
+  const merged = [];
+  for (const doc of [...nearby, ...recentCitywide]) {
+    const id = String(doc._id);
+    if (seenIds.has(id)) continue;
+    seenIds.add(id);
+    merged.push({
+      issue_id: id,
+      issue_code: doc.issueCode,
+      title: doc.title,
+      category: doc.category,
+      status: doc.status,
+      hype_count: doc.hypeCount || 0,
+      photo_url: doc.primaryPhotoUrl || '',
+      lat: doc.location?.coordinates?.[1] ?? 0,
+      lon: doc.location?.coordinates?.[0] ?? 0,
+      perceptual_hash: doc.perceptualHash || null,
+      embedding: Array.isArray(doc.imageEmbedding) ? doc.imageEmbedding : null
+    });
+  }
+  return merged;
 }
 
 export async function analyzeReportWithML({ fileBuffer, mimeType, filename, lat, lng, selectedCategory = null }) {
-  const candidates = await fetchNearbyCandidateEmbeddings({ lat, lng, radiusM: 75 });
+  const candidates = await fetchCandidatePool({ lat, lng, radiusM: 75 });
 
   try {
     const form = new FormData();
@@ -63,7 +82,10 @@ export async function analyzeReportWithML({ fileBuffer, mimeType, filename, lat,
     if (selectedCategory) {
       form.append('selected_category', selectedCategory);
     }
-    form.append('candidates_json', JSON.stringify(candidates.filter((c) => Array.isArray(c.embedding))));
+    form.append(
+      'candidates_json',
+      JSON.stringify(candidates.filter((c) => Array.isArray(c.embedding) || Boolean(c.perceptual_hash)))
+    );
 
     const response = await axios.post(`${env.mlServiceUrl}/analyze-report`, form, {
       headers: mlHeaders(),
@@ -71,6 +93,7 @@ export async function analyzeReportWithML({ fileBuffer, mimeType, filename, lat,
     });
 
     const data = response.data;
+    const rel = data.relevance_analysis || {};
     return {
       available: true,
       modelName: data.model_name || 'openai/clip-vit-base-patch32',
@@ -79,6 +102,18 @@ export async function analyzeReportWithML({ fileBuffer, mimeType, filename, lat,
       confidence: data.confidence,
       needsReview: Boolean(data.needs_review),
       embedding: data.embedding || null,
+      perceptualHash: data.perceptual_hash || null,
+      imageQuality: data.image_quality || null,
+      exifMetadata: data.exif_metadata || null,
+      relevanceAnalysis: {
+        isRelevant: rel.is_relevant !== false,
+        relevanceScore: rel.relevance_score ?? null,
+        categoryAlignmentScore: rel.category_alignment_score ?? null,
+        likelyScreenshot: Boolean(rel.likely_screenshot),
+        topIrrelevantLabel: rel.top_irrelevant_label || null,
+        verificationStatus: rel.verification_status || 'VERIFIED',
+        reasons: rel.reasons || []
+      },
       isDuplicate: Boolean(data.is_duplicate),
       duplicateCandidates: (data.duplicate_candidates || []).map((cand) => ({
         issueId: cand.issue_id,
@@ -89,7 +124,20 @@ export async function analyzeReportWithML({ fileBuffer, mimeType, filename, lat,
         hypeCount: cand.hype_count,
         photoUrl: cand.photo_url,
         distanceMeters: cand.distance_m,
-        similarityScore: cand.similarity_score
+        similarityScore: cand.similarity_score,
+        perceptualHashDistance: cand.perceptual_hash_distance ?? null
+      })),
+      isImageReused: Boolean(data.is_image_reused),
+      reusedImageMatches: (data.reused_image_matches || []).map((r) => ({
+        issueId: r.issue_id,
+        issueCode: r.issue_code,
+        title: r.title,
+        category: r.category,
+        status: r.status,
+        distanceMeters: r.distance_m,
+        similarityScore: r.similarity_score,
+        perceptualHashDistance: r.perceptual_hash_distance ?? null,
+        matchType: r.match_type || 'IMAGE_REUSE'
       }))
     };
   } catch (err) {
@@ -97,8 +145,8 @@ export async function analyzeReportWithML({ fileBuffer, mimeType, filename, lat,
       error: err.message
     });
 
-    // Fallback: deterministic geo-proximity + category match using persisted issues (never fake ML scores)
     const fallbackMatches = candidates
+      .filter((c) => c.status !== 'SOLVED')
       .map((c) => {
         const dist = haversineMeters(lat, lng, c.lat, c.lon);
         return {
@@ -123,8 +171,22 @@ export async function analyzeReportWithML({ fileBuffer, mimeType, filename, lat,
       confidence: null,
       needsReview: true,
       embedding: null,
+      perceptualHash: null,
+      imageQuality: null,
+      exifMetadata: null,
+      relevanceAnalysis: {
+        isRelevant: true,
+        relevanceScore: null,
+        categoryAlignmentScore: null,
+        likelyScreenshot: false,
+        topIrrelevantLabel: null,
+        verificationStatus: 'UNCERTAIN',
+        reasons: ['ML_SERVICE_UNAVAILABLE']
+      },
       isDuplicate: fallbackMatches.length > 0,
-      duplicateCandidates: fallbackMatches
+      duplicateCandidates: fallbackMatches,
+      isImageReused: false,
+      reusedImageMatches: []
     };
   }
 }

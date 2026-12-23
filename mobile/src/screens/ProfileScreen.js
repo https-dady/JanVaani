@@ -39,6 +39,7 @@ export function ProfileScreen({ navigation }) {
   const communityName = user?.community?.ward?.name
     ? `${user.community.ward.name}, ${user.community.nagarPalika?.name || ''}`
     : 'Auto-assigned on report location';
+  const isCitizen = !user?.role || user.role === 'CITIZEN';
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
@@ -56,110 +57,139 @@ export function ProfileScreen({ navigation }) {
             <Text style={styles.userPhone}>{user?.mobileNumber}</Text>
           </View>
           <View style={styles.verifiedBadge}>
-            <Text style={styles.verifiedText}>{user?.isVerified ? 'VERIFIED' : 'PENDING'}</Text>
-          </View>
-        </View>
-
-        {/* Community Card */}
-        <View style={[styles.card, SHADOWS.card]}>
-          <View style={styles.row}>
-            <View style={styles.iconBox}>
-              <Ionicons name="location-outline" size={18} color={COLORS.brandGreen} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.rowTitle}>Your community</Text>
-              <Text style={styles.rowSub}>{communityName}</Text>
-            </View>
-          </View>
-        </View>
-
-        {/* Civic Impact Stats */}
-        <View style={[styles.card, SHADOWS.card, { flexDirection: 'row', justifyContent: 'space-around', paddingVertical: 14 }]}>
-          <View style={{ alignItems: 'center' }}>
-            <Text style={{ fontSize: 18, fontWeight: '800', color: COLORS.textPrimary }}>
-              {user?.stats?.totalReports ?? 0}
-            </Text>
-            <Text style={{ fontSize: 11, fontWeight: '600', color: COLORS.textSecondary, marginTop: 2 }}>
-              Reports
-            </Text>
-          </View>
-          <View style={{ width: 1, backgroundColor: '#F3F4F6' }} />
-          <View style={{ alignItems: 'center' }}>
-            <Text style={{ fontSize: 18, fontWeight: '800', color: COLORS.brandGreen }}>
-              {user?.stats?.solvedReports ?? 0}
-            </Text>
-            <Text style={{ fontSize: 11, fontWeight: '600', color: COLORS.textSecondary, marginTop: 2 }}>
-              Solved
-            </Text>
-          </View>
-          <View style={{ width: 1, backgroundColor: '#F3F4F6' }} />
-          <View style={{ alignItems: 'center' }}>
-            <Text style={{ fontSize: 18, fontWeight: '800', color: COLORS.primaryOrange }}>
-              {user?.stats?.hypesGiven ?? 0}
-            </Text>
-            <Text style={{ fontSize: 11, fontWeight: '600', color: COLORS.textSecondary, marginTop: 2 }}>
-              Hypes given
+            <Text style={styles.verifiedText}>
+              {isCitizen ? (user?.isVerified ? 'VERIFIED' : 'PENDING') : user?.role}
             </Text>
           </View>
         </View>
 
-        <Text style={styles.sectionLabel}>Preferences</Text>
-        <View style={[styles.card, SHADOWS.card]}>
-          <View style={styles.row}>
-            <View style={styles.iconBox}>
-              <Ionicons name="notifications-outline" size={18} color={COLORS.brandGreen} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.rowTitle}>Notifications</Text>
-              <Text style={styles.rowSub}>Status changes and announcements</Text>
-            </View>
-            <Switch
-              value={notifEnabled}
-              onValueChange={(v) => {
-                setNotifEnabled(v);
-                togglePref({ notificationPreferences: { inApp: v, push: v } });
-              }}
-              trackColor={{ false: '#D1D5DB', true: COLORS.brandGreen }}
-              thumbColor="#FFF"
-            />
-          </View>
+        {isCitizen && (user?.status === 'SUSPENDED' || (user?.activeStrikeCount || 0) > 0) ? (
+          <TouchableOpacity
+            onPress={() => navigation.navigate('AccountSecurity')}
+            style={[
+              styles.card,
+              SHADOWS.card,
+              { backgroundColor: user?.status === 'SUSPENDED' ? '#FEF2F2' : '#FFFBEB', borderColor: user?.status === 'SUSPENDED' ? '#FECACA' : '#FDE68A' }
+            ]}
+          >
+            <Text style={{ fontSize: 13, fontWeight: '800', color: user?.status === 'SUSPENDED' ? '#B91C1C' : '#92400E' }}>
+              {user?.status === 'SUSPENDED'
+                ? `Account Suspended (${user?.activeStrikeCount || 3}/3 strikes)`
+                : `Policy Strikes: ${user?.activeStrikeCount || 0}/3`}
+            </Text>
+            <Text style={{ fontSize: 12, color: '#4B5563', marginTop: 3 }}>
+              Tap to view strike history or submit an appeal in Account Security →
+            </Text>
+          </TouchableOpacity>
+        ) : null}
 
-          <View style={styles.divider} />
+        {isCitizen ? (
+          <>
+            {/* Community Card */}
+            <View style={[styles.card, SHADOWS.card]}>
+              <View style={styles.row}>
+                <View style={styles.iconBox}>
+                  <Ionicons name="location-outline" size={18} color={COLORS.brandGreen} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.rowTitle}>Your community</Text>
+                  <Text style={styles.rowSub}>{communityName}</Text>
+                </View>
+              </View>
+            </View>
 
-          <View style={styles.row}>
-            <View style={styles.iconBox}>
-              <Ionicons name="lock-closed-outline" size={18} color={COLORS.brandGreen} />
+            {/* Civic Impact Stats */}
+            <View style={[styles.card, SHADOWS.card, { flexDirection: 'row', justifyContent: 'space-around', paddingVertical: 14 }]}>
+              <View style={{ alignItems: 'center' }}>
+                <Text style={{ fontSize: 18, fontWeight: '800', color: COLORS.textPrimary }}>
+                  {user?.stats?.totalReports ?? 0}
+                </Text>
+                <Text style={{ fontSize: 11, fontWeight: '600', color: COLORS.textSecondary, marginTop: 2 }}>
+                  Reports
+                </Text>
+              </View>
+              <View style={{ width: 1, backgroundColor: '#F3F4F6' }} />
+              <View style={{ alignItems: 'center' }}>
+                <Text style={{ fontSize: 18, fontWeight: '800', color: COLORS.brandGreen }}>
+                  {user?.stats?.solvedReports ?? 0}
+                </Text>
+                <Text style={{ fontSize: 11, fontWeight: '600', color: COLORS.textSecondary, marginTop: 2 }}>
+                  Solved
+                </Text>
+              </View>
+              <View style={{ width: 1, backgroundColor: '#F3F4F6' }} />
+              <View style={{ alignItems: 'center' }}>
+                <Text style={{ fontSize: 18, fontWeight: '800', color: COLORS.primaryOrange }}>
+                  {user?.stats?.hypesGiven ?? 0}
+                </Text>
+                <Text style={{ fontSize: 11, fontWeight: '600', color: COLORS.textSecondary, marginTop: 2 }}>
+                  Hypes given
+                </Text>
+              </View>
             </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.rowTitle}>Anonymous by default</Text>
-              <Text style={styles.rowSub}>Hide your name on public & authority feeds</Text>
+
+            <Text style={styles.sectionLabel}>Preferences</Text>
+            <View style={[styles.card, SHADOWS.card]}>
+              <View style={styles.row}>
+                <View style={styles.iconBox}>
+                  <Ionicons name="notifications-outline" size={18} color={COLORS.brandGreen} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.rowTitle}>Notifications</Text>
+                  <Text style={styles.rowSub}>Status changes and announcements</Text>
+                </View>
+                <Switch
+                  value={notifEnabled}
+                  onValueChange={(v) => {
+                    setNotifEnabled(v);
+                    togglePref({ notificationPreferences: { inApp: v, push: v } });
+                  }}
+                  trackColor={{ false: '#D1D5DB', true: COLORS.brandGreen }}
+                  thumbColor="#FFF"
+                />
+              </View>
+
+              <View style={styles.divider} />
+
+              <View style={styles.row}>
+                <View style={styles.iconBox}>
+                  <Ionicons name="lock-closed-outline" size={18} color={COLORS.brandGreen} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.rowTitle}>Anonymous by default</Text>
+                  <Text style={styles.rowSub}>Hide your name on public & authority feeds</Text>
+                </View>
+                <Switch
+                  value={anonDefault}
+                  onValueChange={(v) => {
+                    setAnonDefault(v);
+                    togglePref({ anonymousByDefault: v });
+                  }}
+                  trackColor={{ false: '#D1D5DB', true: COLORS.brandGreen }}
+                  thumbColor="#FFF"
+                />
+              </View>
             </View>
-            <Switch
-              value={anonDefault}
-              onValueChange={(v) => {
-                setAnonDefault(v);
-                togglePref({ anonymousByDefault: v });
-              }}
-              trackColor={{ false: '#D1D5DB', true: COLORS.brandGreen }}
-              thumbColor="#FFF"
-            />
-          </View>
-        </View>
+          </>
+        ) : null}
 
         <Text style={styles.sectionLabel}>Account & support</Text>
         <View style={[styles.card, SHADOWS.card]}>
-          <TouchableOpacity style={styles.row} onPress={() => navigation.navigate('MyIssues')}>
-            <View style={styles.iconBox}>
-              <Ionicons name="list-outline" size={18} color={COLORS.brandGreen} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.rowTitle}>My issues</Text>
-              <Text style={styles.rowSub}>Review the reports you've submitted</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={COLORS.textMuted} />
-          </TouchableOpacity>
-
-          <View style={styles.divider} />
+          {isCitizen ? (
+            <>
+              <TouchableOpacity style={styles.row} onPress={() => navigation.navigate('MyIssues')}>
+                <View style={styles.iconBox}>
+                  <Ionicons name="list-outline" size={18} color={COLORS.brandGreen} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.rowTitle}>My issues</Text>
+                  <Text style={styles.rowSub}>Review the reports you've submitted</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={COLORS.textMuted} />
+              </TouchableOpacity>
+              <View style={styles.divider} />
+            </>
+          ) : null}
 
           <TouchableOpacity style={styles.row} onPress={() => navigation.navigate('AccountSecurity')}>
             <View style={styles.iconBox}>

@@ -433,6 +433,29 @@ export function SettingsPage() {
         day9: Number(settings.escalationHours?.day9 || 216),
         reopenFastTrack: Number(settings.escalationHours?.reopenFastTrack || 48)
       },
+      severitySlas: {
+        CRITICAL: {
+          responseHours: Number(settings.severitySlas?.CRITICAL?.responseHours || 2),
+          resolutionHours: Number(settings.severitySlas?.CRITICAL?.resolutionHours || 24)
+        },
+        HIGH: {
+          responseHours: Number(settings.severitySlas?.HIGH?.responseHours || 6),
+          resolutionHours: Number(settings.severitySlas?.HIGH?.resolutionHours || 48)
+        },
+        MEDIUM: {
+          responseHours: Number(settings.severitySlas?.MEDIUM?.responseHours || 24),
+          resolutionHours: Number(settings.severitySlas?.MEDIUM?.resolutionHours || 72)
+        },
+        LOW: {
+          responseHours: Number(settings.severitySlas?.LOW?.responseHours || 72),
+          resolutionHours: Number(settings.severitySlas?.LOW?.resolutionHours || 120)
+        }
+      },
+      slaReminderRatio: Number(settings.slaReminderRatio || 0.75),
+      strikePolicy: {
+        maxStrikes: Number(settings.strikePolicy?.maxStrikes || 3),
+        secondStrikeCooldownHours: Number(settings.strikePolicy?.secondStrikeCooldownHours ?? 24)
+      },
       enabledCategories: settings.enabledCategories
     });
     setSaved('Platform settings updated.');
@@ -503,6 +526,98 @@ export function SettingsPage() {
               />
             </div>
           ))}
+        </div>
+      </div>
+
+      <div>
+        <div className="text-xs font-extrabold uppercase text-slate-500 mb-2">Severity SLA Windows (Response / Resolution Hrs)</div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'].map((sev) => (
+            <div key={sev} className="p-3 rounded-xl border bg-slate-50 flex items-center justify-between gap-2">
+              <span className="text-xs font-extrabold text-slate-800">{sev}</span>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min="1"
+                  className="w-16 border rounded-lg px-2 h-8 text-xs bg-white"
+                  title="Response hours"
+                  value={settings.severitySlas?.[sev]?.responseHours ?? (sev === 'CRITICAL' ? 2 : sev === 'HIGH' ? 6 : sev === 'MEDIUM' ? 24 : 72)}
+                  onChange={(e) =>
+                    setSettings({
+                      ...settings,
+                      severitySlas: {
+                        ...settings.severitySlas,
+                        [sev]: { ...(settings.severitySlas?.[sev] || {}), responseHours: Number(e.target.value) }
+                      }
+                    })
+                  }
+                />
+                <span className="text-[11px] text-slate-400">/</span>
+                <input
+                  type="number"
+                  min="1"
+                  className="w-16 border rounded-lg px-2 h-8 text-xs bg-white"
+                  title="Resolution hours"
+                  value={settings.severitySlas?.[sev]?.resolutionHours ?? (sev === 'CRITICAL' ? 24 : sev === 'HIGH' ? 48 : sev === 'MEDIUM' ? 72 : 120)}
+                  onChange={(e) =>
+                    setSettings({
+                      ...settings,
+                      severitySlas: {
+                        ...settings.severitySlas,
+                        [sev]: { ...(settings.severitySlas?.[sev] || {}), resolutionHours: Number(e.target.value) }
+                      }
+                    })
+                  }
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div>
+          <label className="block text-xs font-bold mb-1">SLA Reminder Trigger Ratio</label>
+          <input
+            type="number"
+            step="0.05"
+            min="0.1"
+            max="0.99"
+            className="w-full border rounded-xl px-3 h-10 text-sm"
+            value={settings.slaReminderRatio ?? 0.75}
+            onChange={(e) => setSettings({ ...settings, slaReminderRatio: Number(e.target.value) })}
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-bold mb-1">Max Strikes Before Suspension</label>
+          <input
+            type="number"
+            min="1"
+            max="10"
+            className="w-full border rounded-xl px-3 h-10 text-sm"
+            value={settings.strikePolicy?.maxStrikes ?? 3}
+            onChange={(e) =>
+              setSettings({
+                ...settings,
+                strikePolicy: { ...(settings.strikePolicy || {}), maxStrikes: Number(e.target.value) }
+              })
+            }
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-bold mb-1">Strike 2 Cooldown (hrs)</label>
+          <input
+            type="number"
+            min="0"
+            className="w-full border rounded-xl px-3 h-10 text-sm"
+            value={settings.strikePolicy?.secondStrikeCooldownHours ?? 24}
+            onChange={(e) =>
+              setSettings({
+                ...settings,
+                strikePolicy: { ...(settings.strikePolicy || {}), secondStrikeCooldownHours: Number(e.target.value) }
+              })
+            }
+          />
         </div>
       </div>
 

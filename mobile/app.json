@@ -58,7 +58,8 @@
     "extra": {
       "eas": {
         "projectId": "6a37c427-4a39-4039-ba9a-edfdb7258e5e"
-      }
+      },
+      "apiBaseUrl": "https://janvaani-2r3j.onrender.com/api/v1"
     }
   }
 }

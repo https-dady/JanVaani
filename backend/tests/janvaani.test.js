@@ -1,6 +1,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import zlib from 'zlib';
 import request from 'supertest';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -22,6 +23,40 @@ const VALID_PNG_BUFFER = Buffer.from(
   '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000a49444154789c63000100000500010d0a2db40000000049454e44ae426082',
   'hex'
 );
+
+// Distinct valid 1x1 PNG buffer (generated programmatically so SHA-256 differs cleanly from VALID_PNG_BUFFER)
+function buildSolidPng(r, g, b) {
+  const crcTable = new Uint32Array(256);
+  for (let n = 0; n < 256; n += 1) {
+    let c = n;
+    for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    crcTable[n] = c >>> 0;
+  }
+  const chunk = (type, data) => {
+    const typeBuf = Buffer.from(type, 'ascii');
+    const lenBuf = Buffer.alloc(4);
+    lenBuf.writeUInt32BE(data.length, 0);
+    const body = Buffer.concat([typeBuf, data]);
+    let crc = 0xffffffff;
+    for (const byte of body) crc = crcTable[(crc ^ byte) & 0xff] ^ (crc >>> 8);
+    const crcBuf = Buffer.alloc(4);
+    crcBuf.writeUInt32BE((crc ^ 0xffffffff) >>> 0, 0);
+    return Buffer.concat([lenBuf, body, crcBuf]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(1, 0);
+  ihdr.writeUInt32BE(1, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 2; // RGB
+  const idat = zlib.deflateSync(Buffer.from([0, r, g, b]));
+  return Buffer.concat([
+    Buffer.from('89504e470d0a1a0a', 'hex'),
+    chunk('IHDR', ihdr),
+    chunk('IDAT', idat),
+    chunk('IEND', Buffer.alloc(0))
+  ]);
+}
+const VALID_PNG_BUFFER_ALT = buildSolidPng(210, 95, 40);
 
 let mongod;
 let app;
@@ -405,8 +440,8 @@ describe('JanVaani End-to-End Platform Verification', () => {
       .field('capturedAt', new Date().toISOString())
       .field('addressText', 'Gate 2 Footpath, Shivajinagar')
       .field('confirmedNotDuplicate', 'true')
-      .attach('photo', VALID_PNG_BUFFER, { filename: 'footpath-1.png', contentType: 'image/png' })
-      .attach('photos', VALID_PNG_BUFFER, { filename: 'footpath-2.png', contentType: 'image/png' });
+      .attach('photo', VALID_PNG_BUFFER_ALT, { filename: 'footpath-1.png', contentType: 'image/png' })
+      .attach('photos', VALID_PNG_BUFFER_ALT, { filename: 'footpath-2.png', contentType: 'image/png' });
 
     expect(multiRes.status).toBe(201);
     const created = multiRes.body.data.issue;

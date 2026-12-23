@@ -34,7 +34,10 @@
 - **Role Matrix Verified:**
   - `CITIZEN` attempting `GET /api/v1/admin/citizens` -> **Rejected (`403`)**.
   - `CITIZEN` attempting `GET /api/v1/authority/issues` -> **Rejected (`403`)**.
-  - `WARD_AUTHORITY` (Ward 1) attempting `PATCH /api/v1/issues/:ward2IssueId/status` -> **Rejected (`403`)**.
+  - `CITIZEN` or `AUTHORITY` attempting `/api/v1/moderation/cases` or other Super Admin moderation routes -> **Rejected (`403`)** (Authorities never see private citizen moderation/strike history).
+  - `AUTHORITY` or `SUPER_ADMIN` attempting Citizen `PATCH /api/v1/auth/me/preferences` (e.g. push registration) -> **Rejected (`403`)** and blocked client-side for non-citizens.
+  - `WARD_AUTHORITY` (Ward 1, Roads) attempting `PATCH /api/v1/issues/:ward2IssueId/status` or accessing another department's issue -> **Rejected (`403`)** (`buildAuthorityScopeFilter` + `canAuthorityAccessIssue`).
+  - `SUSPENDED` citizen attempting to create issues, hype, or comment -> **Rejected (`403 ACCOUNT_SUSPENDED`)** by `requireNotSuspended`, while preserving read access, notifications, resolution verification, and `POST /api/v1/moderation/appeals` (Strike 2 cooldown enforced with `403 ACCOUNT_TEMP_RESTRICTED`).
   - `WARD_AUTHORITY` querying `GET /api/v1/admin/jurisdictions/wards` -> **Fixed in Audit (`filter._id = wardId`)** so Ward 2 is never leaked to Ward 1.
   - `BLOCK_AUTHORITY` attempting horizontal/upward provisioning (`POST /api/v1/authority/accounts` with `authorityLevel: BLOCK_AUTHORITY`) -> **Rejected (`403`)**.
   - Public `SUPER_ADMIN` registration route -> **Does not exist** (`bootstrapSuperAdmin` only).

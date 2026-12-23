@@ -40,7 +40,8 @@ export function IssuesPage({ defaultFilter = {} }) {
     nagarPalikaId: '',
     blockId: '',
     wardId: '',
-    departmentId: ''
+    departmentId: '',
+    routingStatus: ''
   });
   const [meta, setMeta] = useState({ nps: [], blocks: [], wards: [], depts: [] });
   const [selected, setSelected] = useState(null);
@@ -266,6 +267,17 @@ export function IssuesPage({ defaultFilter = {} }) {
             <option key={d._id} value={d._id}>{d.name}</option>
           ))}
         </select>
+
+        <select
+          className="border border-slate-200 rounded-xl px-3 h-10 text-sm"
+          value={filters.routingStatus}
+          onChange={(e) => setFilters((f) => ({ ...f, routingStatus: e.target.value }))}
+        >
+          <option value="">All Routing States</option>
+          <option value="ASSIGNED">Assigned</option>
+          <option value="FALLBACK_SUPERVISOR">Fallback Supervisor</option>
+          <option value="NEEDS_ADMIN_REVIEW">Needs Admin Review</option>
+        </select>
       </div>
 
       {/* Table */}
@@ -289,17 +301,36 @@ export function IssuesPage({ defaultFilter = {} }) {
             ) : issues.length === 0 ? (
               <tr><td colSpan={8} className="p-6 text-center text-slate-400">No matching issues in scope.</td></tr>
             ) : (
-              issues.map((iss) => (
+              issues.map((iss) => {
+                const isOverdue = Boolean(iss.slaBreachedAt) || (iss.slaDueAt && !['SOLVED', 'RESOLUTION_SUBMITTED', 'PENDING_CITIZEN_VERIFICATION'].includes(iss.status) && new Date(iss.slaDueAt) < new Date());
+                return (
                 <tr key={iss.id} className="hover:bg-slate-50">
-                  <td className="p-3.5 font-extrabold text-[#0E7A5F]">{iss.issueCode}</td>
+                  <td className="p-3.5 font-extrabold text-[#0E7A5F]">
+                    <div>{iss.issueCode}</div>
+                    {iss.evidenceSource ? (
+                      <div className="text-[10px] font-bold text-slate-400 mt-0.5">{iss.evidenceSource}</div>
+                    ) : null}
+                  </td>
                   <td className="p-3.5">
                     <div className="font-bold text-slate-900">{iss.title}</div>
                     <div className="text-xs text-slate-500">{iss.ward?.name || iss.addressText}</div>
+                    {iss.routingStatus && iss.routingStatus !== 'ASSIGNED' ? (
+                      <span className="inline-block mt-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-extrabold">
+                        {iss.routingStatus}
+                      </span>
+                    ) : null}
                   </td>
                   <td className="p-3.5 text-xs font-semibold">{iss.categoryLabel}</td>
                   <td className="p-3.5"><SeverityBadge severity={iss.severity} /></td>
                   <td className="p-3.5"><StatusBadge status={iss.status} /></td>
-                  <td className="p-3.5 font-bold text-xs">L{iss.escalationLevel}</td>
+                  <td className="p-3.5 font-bold text-xs">
+                    <div>L{iss.escalationLevel}</div>
+                    {isOverdue ? (
+                      <div className="text-[10px] font-extrabold text-rose-600 mt-0.5">OVERDUE</div>
+                    ) : iss.slaDueAt ? (
+                      <div className="text-[10px] font-normal text-slate-400 mt-0.5">Due {new Date(iss.slaDueAt).toLocaleDateString()}</div>
+                    ) : null}
+                  </td>
                   <td className="p-3.5 text-xs font-semibold text-slate-600">{iss.reporter?.displayName}</td>
                   <td className="p-3.5">
                     <button
@@ -310,7 +341,8 @@ export function IssuesPage({ defaultFilter = {} }) {
                     </button>
                   </td>
                 </tr>
-              ))
+                );
+              })
             )}
           </tbody>
         </table>
@@ -335,13 +367,37 @@ export function IssuesPage({ defaultFilter = {} }) {
             ) : null}
 
             <div className="text-sm text-slate-700">{selected.issue.description}</div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <StatusBadge status={selected.issue.status} />
               <SeverityBadge severity={selected.issue.severity} />
               <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-xs font-bold">
                 Reporter: {selected.issue.reporter?.displayName}
               </span>
+              {selected.issue.evidenceSource ? (
+                <span className="px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-800 text-xs font-bold">
+                  Source: {selected.issue.evidenceSource}
+                </span>
+              ) : null}
+              {selected.issue.routingStatus ? (
+                <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 text-xs font-bold">
+                  Routing: {selected.issue.routingStatus}
+                </span>
+              ) : null}
             </div>
+            {(selected.issue.responseDueAt || selected.issue.slaDueAt) ? (
+              <div className="grid grid-cols-2 gap-2 text-xs bg-slate-50 border rounded-xl p-3">
+                <div>
+                  <span className="font-bold text-slate-600">Response Due: </span>
+                  <span>{selected.issue.responseDueAt ? new Date(selected.issue.responseDueAt).toLocaleString() : 'N/A'}</span>
+                </div>
+                <div>
+                  <span className="font-bold text-slate-600">Resolution Due: </span>
+                  <span className={selected.issue.slaBreachedAt ? 'text-rose-600 font-extrabold' : ''}>
+                    {selected.issue.slaDueAt ? new Date(selected.issue.slaDueAt).toLocaleString() : 'N/A'}
+                  </span>
+                </div>
+              </div>
+            ) : null}
 
             {selected.issue.primaryPhotoUrl ? (
               <img

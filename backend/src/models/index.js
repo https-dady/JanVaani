@@ -21,3 +21,6 @@ export { SocialMediaIntegration } from './SocialMediaIntegration.js';
 export { DeviceIntegrityRecord } from './DeviceIntegrityRecord.js';
 export { Session } from './Session.js';
 export { PlatformSetting } from './PlatformSetting.js';
+export { ModerationCase } from './ModerationCase.js';
+export { StrikeRecord } from './StrikeRecord.js';
+export { AppealRequest } from './AppealRequest.js';

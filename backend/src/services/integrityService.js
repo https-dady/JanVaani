@@ -4,14 +4,9 @@ import { BadRequestError } from '../utils/errors.js';
 import { haversineMeters } from '../utils/geo.js';
 
 /**
- * Evaluates live camera capture timestamps, coordinate proximity, GPS accuracy,
- * mock-location flags, emulator/root signals, and Play Integrity status.
- *
- * IMPORTANT ENGINEERING NOTE:
- * Android/iOS OS platforms do not let apps reliably detect or disable Developer Options
- * across all vendor ROMs without server-verified hardware attestation (Google Play Integrity API).
- * Therefore we combine supported client integrity signals + Play Integrity token presence/verdict
- * + server-side timestamp/coordinate verification and apply a configurable policy.
+ * Evaluates capture timestamps, coordinate proximity, GPS accuracy,
+ * evidence source (LIVE_CAMERA vs GALLERY vs LIVE_WEBCAM), mock-location flags,
+ * emulator/root signals, and Play Integrity status.
  */
 export async function evaluateAndRecordIntegrity({
   userId,
@@ -27,30 +22,50 @@ export async function evaluateAndRecordIntegrity({
 }) {
   const settings = await PlatformSetting.findOne({ key: 'GLOBAL' }).lean();
   const configuredPolicy = settings?.integrityPolicy || env.integrityPolicy || 'FLAG_FOR_REVIEW';
+  const rawSource = String(deviceIntegrity?.captureSource || 'LIVE_CAMERA').toUpperCase();
+  const evidenceSource = ['LIVE_CAMERA', 'GALLERY', 'LIVE_WEBCAM'].includes(rawSource)
+    ? rawSource
+    : 'LIVE_CAMERA';
 
   const captureDate = capturedAt ? new Date(capturedAt) : null;
   if (!captureDate || Number.isNaN(captureDate.getTime())) {
-    throw new BadRequestError('Valid camera capture timestamp (capturedAt) is required');
+    if (evidenceSource === 'GALLERY') {
+      // Gallery uploads preserve current timestamp fallback if original capture timestamp is stripped
+    } else {
+      throw new BadRequestError('Valid camera capture timestamp (capturedAt) is required');
+    }
   }
 
   const now = Date.now();
-  const captureTimestampDeltaMs = now - captureDate.getTime();
-  const captureDistanceMeters = haversineMeters(captureLat, captureLng, submittedLat, submittedLng);
+  const captureTimestampDeltaMs = captureDate && !Number.isNaN(captureDate.getTime()) ? now - captureDate.getTime() : 0;
+  const hasGeoPair =
+    Number.isFinite(Number(captureLat)) &&
+    Number.isFinite(Number(captureLng)) &&
+    Number.isFinite(Number(submittedLat)) &&
+    Number.isFinite(Number(submittedLng));
+  const captureDistanceMeters = hasGeoPair
+    ? haversineMeters(captureLat, captureLng, submittedLat, submittedLng)
+    : 0;
 
   const reasons = [];
   let riskScore = 0;
 
-  if (captureTimestampDeltaMs < -60 * 1000) {
-    reasons.push('CAPTURE_TIMESTAMP_IN_FUTURE');
-    riskScore += 35;
-  } else if (captureTimestampDeltaMs > env.maxCaptureAgeMs) {
-    reasons.push('CAPTURE_TIMESTAMP_STALE');
-    riskScore += 30;
+  if (evidenceSource !== 'GALLERY') {
+    if (captureTimestampDeltaMs < -60 * 1000) {
+      reasons.push('CAPTURE_TIMESTAMP_IN_FUTURE');
+      riskScore += 35;
+    } else if (captureTimestampDeltaMs > env.maxCaptureAgeMs) {
+      reasons.push('CAPTURE_TIMESTAMP_STALE');
+      riskScore += 30;
+    }
+  } else {
+    reasons.push('GALLERY_UPLOAD_EVIDENCE');
+    riskScore += 10;
   }
 
-  if (captureDistanceMeters > env.maxCaptureToIssueDistanceM) {
+  if (hasGeoPair && captureDistanceMeters > env.maxCaptureToIssueDistanceM) {
     reasons.push(`CAPTURE_LOCATION_MISMATCH_${Math.round(captureDistanceMeters)}M`);
-    riskScore += 45;
+    riskScore += evidenceSource === 'GALLERY' ? 20 : 45;
   }
 
   if (accuracyMeters !== null && accuracyMeters !== undefined && Number(accuracyMeters) > env.maxGpsAccuracyM) {
@@ -76,13 +91,11 @@ export async function evaluateAndRecordIntegrity({
     riskScore += 30;
   }
 
-  // Play Integrity verdict evaluation hook (requires Google Cloud credentials in production)
   let playIntegrityVerdict = 'UNVERIFIED';
   if (playIntegrityTokenPresent) {
     if (deviceIntegrity?.playIntegrityVerdict) {
       playIntegrityVerdict = deviceIntegrity.playIntegrityVerdict;
     } else if (env.googleCloudProjectNumber) {
-      // Production Play Integrity API token decryption boundary
       playIntegrityVerdict = 'UNVERIFIED';
     }
   }
@@ -94,7 +107,7 @@ export async function evaluateAndRecordIntegrity({
   riskScore = Math.min(100, riskScore);
 
   let policyAction = 'ALLOW';
-  if (isMockLocation || captureDistanceMeters > env.maxCaptureToIssueDistanceM * 3 || riskScore >= 70) {
+  if (isMockLocation || (evidenceSource !== 'GALLERY' && captureDistanceMeters > env.maxCaptureToIssueDistanceM * 3) || riskScore >= 70) {
     policyAction = configuredPolicy === 'ALLOW_WITH_WARNING' ? 'FLAG_FOR_REVIEW' : 'REJECT';
   } else if (reasons.length > 0 && riskScore >= 25) {
     policyAction = configuredPolicy === 'REJECT' ? 'REJECT' : 'FLAG_FOR_REVIEW';
@@ -121,7 +134,7 @@ export async function evaluateAndRecordIntegrity({
     riskReasons: reasons,
     policyAction,
     rawSignals: {
-      captureSource: deviceIntegrity?.captureSource || 'unknown',
+      captureSource: evidenceSource,
       developerOptionsWarningShown: Boolean(deviceIntegrity?.developerOptionsWarningShown)
     }
   });

@@ -98,9 +98,44 @@ const issueSchema = new mongoose.Schema(
     },
     routingMethod: {
       type: String,
-      enum: ['POLYGON_INTERSECT', 'NEAREST_CENTROID', 'MANUAL_OVERRIDE', 'UNASSIGNED'],
+      enum: [
+        'POLYGON_INTERSECT',
+        'JURISDICTION_OVERRIDE',
+        'NEAR_BOUNDARY',
+        'NEAREST_CENTROID',
+        'MANUAL_OVERRIDE',
+        'UNASSIGNED'
+      ],
       default: 'UNASSIGNED'
     },
+    routingStatus: {
+      type: String,
+      enum: ['ROUTED', 'BOUNDARY_DISAMBIGUATED', 'NEEDS_ADMIN_REVIEW'],
+      default: 'ROUTED',
+      index: true
+    },
+    routingNotes: { type: String, default: '' },
+    candidateWardIds: {
+      type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Ward' }],
+      default: []
+    },
+    evidenceSource: {
+      type: String,
+      enum: ['LIVE_CAMERA', 'GALLERY', 'LIVE_WEBCAM'],
+      default: 'LIVE_CAMERA'
+    },
+    perceptualHash: {
+      type: String,
+      default: null,
+      index: true
+    },
+    moderationStatus: {
+      type: String,
+      enum: ['CLEAR', 'PENDING_MODERATION', 'HELD_FOR_REVIEW', 'DISMISSED', 'CONFIRMED_VIOLATION'],
+      default: 'CLEAR',
+      index: true
+    },
+    moderationReason: { type: String, default: '' },
     primaryMediaId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'IssueMedia',
@@ -120,7 +155,14 @@ const issueSchema = new mongoose.Schema(
       confidence: { type: Number, default: null },
       needsReview: { type: Boolean, default: false },
       modelName: { type: String, default: null },
-      duplicateCheckedAt: { type: Date, default: null }
+      duplicateCheckedAt: { type: Date, default: null },
+      relevanceScore: { type: Number, default: null },
+      categoryAlignmentScore: { type: Number, default: null },
+      likelyScreenshot: { type: Boolean, default: false },
+      verificationDecision: { type: String, default: 'VERIFIED' },
+      verificationReasons: { type: [String], default: [] },
+      duplicateImageMatches: { type: [mongoose.Schema.Types.Mixed], default: [] },
+      locationInconsistencies: { type: [String], default: [] }
     },
     hypeCount: {
       type: Number,
@@ -168,7 +210,24 @@ const issueSchema = new mongoose.Schema(
       type: Date,
       default: null
     },
+    responseDueAt: {
+      type: Date,
+      default: null,
+      index: true
+    },
+    firstResponseAt: {
+      type: Date,
+      default: null
+    },
     slaDueAt: {
+      type: Date,
+      default: null
+    },
+    slaReminderSentAt: {
+      type: Date,
+      default: null
+    },
+    slaBreachedAt: {
       type: Date,
       default: null
     },

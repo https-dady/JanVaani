@@ -3,7 +3,7 @@ import json
 from PIL import Image
 from fastapi.testclient import TestClient
 
-from app.civic_analyzer import analyzer, haversine_m
+from app.civic_analyzer import analyzer, compute_perceptual_dhash, dhash_hamming_distance, haversine_m
 from app.main import ML_SERVICE_TOKEN, app
 
 client = TestClient(app)
@@ -126,4 +126,32 @@ def test_classify_detect_duplicate_and_verify_resolution(monkeypatch):
     )
     assert v_resp.status_code == 200
     assert v_resp.json()["suggested_clean"] is True
+
+
+def test_perceptual_dhash_and_quality_metadata(monkeypatch):
+    fake_emb = [0.2] * 512
+    monkeypatch.setattr(analyzer, "classify_image", lambda img: ("other", 0.35, {"other": 0.35}))
+    monkeypatch.setattr(analyzer, "get_embedding", lambda img: fake_emb)
+
+    img1 = Image.new("RGB", (64, 64), (10, 10, 10))
+    buf1 = io.BytesIO()
+    img1.save(buf1, format="PNG")
+    h1 = compute_perceptual_dhash(img1)
+    assert len(h1) == 16
+    assert dhash_hamming_distance(h1, h1) == 0
+
+    # Solid dark image triggers low-quality uncertainty without raising error when EXIF absent
+    resp = client.post(
+        "/analyze-report",
+        headers={"X-ML-Service-Key": ML_SERVICE_TOKEN},
+        files={"file": ("dark.png", buf1.getvalue(), "image/png")},
+        data={"lat": "18.5308", "lon": "73.8475", "selected_category": "ROAD_POTHOLE", "candidates_json": "[]"},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert len(body["perceptual_hash"]) == 16
+    assert body["exif_metadata"]["has_exif"] is False
+    assert body["image_quality"]["is_low_quality"] is True
+    assert body["relevance_analysis"]["verification_status"] == "UNCERTAIN"
+
 

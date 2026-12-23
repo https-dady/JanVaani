@@ -8,6 +8,7 @@ import { IssuesPage } from './pages/IssuesPage';
 import { AuthoritiesPage } from './pages/AuthoritiesPage';
 import { CitizensPage } from './pages/CitizensPage';
 import { DepartmentsPage, JurisdictionsPage } from './pages/JurisdictionsPage';
+import { ModerationPage } from './pages/ModerationPage';
 import {
   AuditLogsPage,
   CriticalZonesPage,
@@ -59,6 +60,7 @@ export default function App() {
             <Route path="departments" element={<ProtectedRoute superAdminOnly><DepartmentsPage /></ProtectedRoute>} />
             <Route path="social-media" element={<ProtectedRoute superAdminOnly><SocialMediaPage /></ProtectedRoute>} />
             <Route path="ml-monitoring" element={<ProtectedRoute superAdminOnly><MLMonitoringPage /></ProtectedRoute>} />
+            <Route path="moderation" element={<ProtectedRoute superAdminOnly><ModerationPage /></ProtectedRoute>} />
             <Route path="audit-logs" element={<ProtectedRoute superAdminOnly><AuditLogsPage /></ProtectedRoute>} />
             <Route path="settings" element={<ProtectedRoute superAdminOnly><SettingsPage /></ProtectedRoute>} />
           </Route>

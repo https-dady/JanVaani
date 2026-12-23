@@ -47,6 +47,7 @@ export function AIReviewScreen({ route, navigation }) {
           description: draft.description,
           category: draft.category,
           severity: draft.severity,
+          evidenceSource: draft.capture.evidenceSource || 'LIVE_CAMERA',
           lat: String(draft.capture.latitude),
           lng: String(draft.capture.longitude),
           captureLat: String(draft.capture.latitude),
@@ -67,6 +68,12 @@ export function AIReviewScreen({ route, navigation }) {
       queryClient.invalidateQueries({ queryKey: ['social-feed'] });
       queryClient.invalidateQueries({ queryKey: ['map-bbox'] });
     } catch (err) {
+      const code = err.response?.data?.code;
+      if (code === 'ACCOUNT_SUSPENDED' || code === 'ACCOUNT_TEMP_RESTRICTED') {
+        showAlert('Submission Blocked', err.response?.data?.message || 'Account is currently restricted.');
+        navigation.navigate('AccountSecurity');
+        return;
+      }
       showAlert('Submission Failed', err.response?.data?.message || err.message || 'Unable to submit issue.');
     } finally {
       setSubmitting(false);
@@ -138,7 +145,28 @@ export function AIReviewScreen({ route, navigation }) {
         ) : (
           <>
             <View style={[styles.card, SHADOWS.card]}>
-              <Text style={styles.cardHeading}>Verification summary</Text>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                <Text style={[styles.cardHeading, { marginBottom: 0 }]}>Verification summary</Text>
+                <View style={{ backgroundColor: draft.capture.evidenceSource === 'GALLERY' ? '#FEF3C7' : '#E5F5ED', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 }}>
+                  <Text style={{ fontSize: 10, fontWeight: '800', color: draft.capture.evidenceSource === 'GALLERY' ? '#92400E' : '#0E7A5F' }}>
+                    {draft.capture.evidenceSource === 'GALLERY' ? 'GALLERY UPLOAD' : 'LIVE CAMERA'}
+                  </Text>
+                </View>
+              </View>
+              {precheck?.evidenceVerification?.shouldHoldForModeration ? (
+                <View style={{ backgroundColor: '#FFFBEB', borderColor: '#FDE68A', borderWidth: 1, borderRadius: 12, padding: 10, marginBottom: 12 }}>
+                  <Text style={{ fontSize: 12, fontWeight: '800', color: '#92400E' }}>Flagged for Moderator Review</Text>
+                  <Text style={{ fontSize: 11, color: '#78350F', marginTop: 2 }}>
+                    {(precheck.evidenceVerification.reasons || []).join(', ') || 'Photo requires verification'} — will be queued for human review (no automatic strike from AI alone).
+                  </Text>
+                </View>
+              ) : precheck?.evidenceVerification?.needsSoftModerationQueue ? (
+                <View style={{ backgroundColor: '#F0F9FF', borderColor: '#BAE6FD', borderWidth: 1, borderRadius: 12, padding: 10, marginBottom: 12 }}>
+                  <Text style={{ fontSize: 11, fontWeight: '700', color: '#0369A1' }}>
+                    AI confidence was uncertain — report will still be published and reviewed for quality.
+                  </Text>
+                </View>
+              ) : null}
               <View style={styles.checkRow}>
                 <Ionicons name="checkmark-circle" size={18} color={COLORS.brandGreen} />
                 <View>
