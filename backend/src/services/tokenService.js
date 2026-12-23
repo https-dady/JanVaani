@@ -122,12 +122,14 @@ export async function rotateRefreshToken({ refreshToken, deviceInfo = '', ipAddr
 }
 
 export async function revokeSessionByRefreshToken(refreshToken) {
-  if (!refreshToken) return;
+  if (!refreshToken) return null;
   const tokenHash = hashToken(refreshToken);
   const session = await Session.findOne({ refreshTokenHash: tokenHash });
   if (session) {
     await Session.updateMany({ familyId: session.familyId, revokedAt: null }, { revokedAt: new Date() });
+    return session.userId;
   }
+  return null;
 }
 
 export async function revokeAllUserSessions(userId) {

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "751601190293",
+    "project_id": "janvaani-a7f80",
+    "storage_bucket": "janvaani-a7f80.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:751601190293:android:774cc09ea0b03f5538229c",
+        "android_client_info": {
+          "package_name": "com.janvaani.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCerBArdJfTSvB4JBv1u7SdERa1ErC5WVE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

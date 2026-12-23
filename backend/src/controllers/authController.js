@@ -4,6 +4,7 @@ import { PUBLIC_REPORTER_NAME, ROLES } from '../config/constants.js';
 import { AuthorityProfile, CitizenProfile, PrivateIdentity, User } from '../models/index.js';
 import { recordAuditLog } from '../services/auditService.js';
 import { issueOtp, verifyOtp } from '../services/otpService.js';
+import { isValidExpoPushToken } from '../services/notificationService.js';
 import {
   createAuthSession,
   revokeAllUserSessions,
@@ -78,6 +79,7 @@ async function buildUserPayload(user) {
       mobileNumber: identity?.mobileNumber || user.mobileNumber,
       anonymousByDefault: profile?.anonymousByDefault ?? true,
       notificationPreferences: profile?.notificationPreferences || {},
+      pushTokenCount: Array.isArray(user.expoPushTokens) ? user.expoPushTokens.length : 0,
       stats: profile?.stats || { totalReports: 0, solvedReports: 0, hypesGiven: 0 },
       community: profile?.defaultWardId
         ? {
@@ -395,7 +397,15 @@ export async function refreshAccessToken(req, res) {
 
 export async function logout(req, res) {
   const refreshToken = req.body?.refreshToken;
-  await revokeSessionByRefreshToken(refreshToken);
+  const expoPushToken = typeof req.body?.expoPushToken === 'string' ? req.body.expoPushToken.trim() : '';
+  const revokedUserId = await revokeSessionByRefreshToken(refreshToken);
+
+  if (revokedUserId && isValidExpoPushToken(expoPushToken)) {
+    await User.findByIdAndUpdate(revokedUserId, {
+      $pull: { expoPushTokens: expoPushToken }
+    }).catch(() => {});
+  }
+
   res.json({ success: true, message: 'Logged out successfully' });
 }
 
@@ -421,7 +431,12 @@ export async function updateCitizenPreferences(req, res) {
         communityUpdates: z.boolean().optional()
       })
       .optional(),
-    expoPushToken: z.string().trim().min(5).max(255).optional()
+    expoPushToken: z
+      .string()
+      .trim()
+      .max(255)
+      .refine((val) => isValidExpoPushToken(val), 'Invalid Expo push token format')
+      .optional()
   });
 
   const parsed = schema.parse(req.body);
@@ -439,17 +454,33 @@ export async function updateCitizenPreferences(req, res) {
   }
   await profile.save();
 
+  let updatedUser = null;
   if (parsed.expoPushToken) {
-    await User.findByIdAndUpdate(req.user._id, {
-      $addToSet: { expoPushTokens: parsed.expoPushToken }
-    });
+    // Ensure a shared device token belongs exclusively to the currently active citizen
+    await User.updateMany(
+      { _id: { $ne: req.user._id }, expoPushTokens: parsed.expoPushToken },
+      { $pull: { expoPushTokens: parsed.expoPushToken } }
+    );
+    updatedUser = await User.findByIdAndUpdate(
+      req.user._id,
+      { $addToSet: { expoPushTokens: parsed.expoPushToken } },
+      { new: true }
+    )
+      .select('expoPushTokens')
+      .lean();
   }
 
   res.json({
     success: true,
     data: {
       anonymousByDefault: profile.anonymousByDefault,
-      notificationPreferences: profile.notificationPreferences
+      notificationPreferences: profile.notificationPreferences,
+      ...(updatedUser
+        ? {
+            pushTokenRegistered: true,
+            pushTokenCount: Array.isArray(updatedUser.expoPushTokens) ? updatedUser.expoPushTokens.length : 0
+          }
+        : {})
     }
   });
 }

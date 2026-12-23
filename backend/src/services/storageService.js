@@ -5,6 +5,24 @@ import multer from 'multer';
 import { v4 as uuidv4 } from 'uuid';
 import { env } from '../config/env.js';
 import { BadRequestError } from '../utils/errors.js';
+import { createClient } from '@supabase/supabase-js';
+
+let supabaseClient = null;
+
+function getSupabaseClient() {
+  if (!env.supabaseUrl || !env.supabaseSecretKey || !env.supabaseBucket) {
+    throw new Error('Supabase Storage configuration is incomplete');
+  }
+  if (!supabaseClient) {
+    supabaseClient = createClient(env.supabaseUrl, env.supabaseSecretKey, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false
+      }
+    });
+  }
+  return supabaseClient;
+}
 
 const ALLOWED_MIME_TYPES = new Set([
   'image/jpeg',
@@ -100,13 +118,32 @@ export async function saveEvidenceMedia({ file, folder = 'issues' }) {
   const filename = `${Date.now()}-${uuidv4()}${ext}`;
   const storageKey = `${folder}/${filename}`;
 
-  if (env.storageDriver === 's3' && env.s3Bucket && env.s3AccessKeyId && env.s3SecretAccessKey) {
-    // S3-compatible upload boundary via signed PutObject / AWS SDK integration point.
-    // To avoid pulling heavy AWS SDK v3 when S3 creds aren't provided, raise clear error if configured without SDK,
-    // or use CDN_BASE_URL + local fallback cleanly when local.
-    throw new BadRequestError(
-      'S3 storage driver selected; configure AWS SDK S3 client or set STORAGE_DRIVER=local for local/volume storage'
-    );
+  if (env.storageDriver === 'supabase') {
+    const supabase = getSupabaseClient();
+    const { error } = await supabase.storage
+      .from(env.supabaseBucket)
+      .upload(storageKey, file.buffer, {
+        contentType: file.mimetype,
+        upsert: false,
+        cacheControl: '3600',
+      });
+
+    if (error) {
+      console.error('Supabase upload failed:', error.message);
+      throw new Error('Unable to upload evidence image');
+    }
+
+    const { data } = supabase.storage
+      .from(env.supabaseBucket)
+      .getPublicUrl(storageKey);
+
+    return {
+      url: data.publicUrl,
+      storageKey,
+      mimeType: file.mimetype,
+      sizeBytes: file.buffer.length,
+      sha256,
+    };
   }
 
   const targetDir = path.join(env.uploadDir, folder);

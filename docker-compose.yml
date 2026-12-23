@@ -37,7 +37,7 @@ services:
     restart: unless-stopped
     environment:
       - ML_SERVICE_TOKEN=${ML_SERVICE_TOKEN:-change-this-ml-service-secret}
-      - MONGO_URI=mongodb://mongodb:27017/janvaani
+      - MONGO_URI=${MONGO_URI:-mongodb://mongodb:27017/janvaani}
       - CLIP_MODEL_NAME=${CLIP_MODEL_NAME:-openai/clip-vit-base-patch32}
       - ML_CONF_THRESHOLD=${ML_CONF_THRESHOLD:-0.55}
       - ML_DUPLICATE_RADIUS_M=${ML_DUPLICATE_RADIUS_M:-50.0}
@@ -58,7 +58,7 @@ services:
       - .env
     environment:
       - PORT=5000
-      - MONGO_URI=mongodb://mongodb:27017/janvaani
+      - MONGO_URI=${MONGO_URI:-mongodb://mongodb:27017/janvaani}
       - REDIS_URL=redis://redis:6379
       - ML_SERVICE_URL=http://ml-service:8000
     ports:

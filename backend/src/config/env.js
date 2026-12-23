@@ -40,15 +40,15 @@ export const env = {
   mlTimeoutMs: parseIntEnv('ML_TIMEOUT_MS', 15000),
 
   // Media Storage (local or S3-compatible)
-  storageDriver: process.env.STORAGE_DRIVER || 'local',
-  uploadDir: process.env.UPLOAD_DIR || path.resolve(__dirname, '../../uploads'),
-  publicApiBaseUrl: process.env.PUBLIC_API_BASE_URL || 'http://localhost:5000',
-  cdnBaseUrl: process.env.CDN_BASE_URL || '',
-  s3Bucket: process.env.S3_BUCKET || '',
-  s3Region: process.env.S3_REGION || '',
-  s3Endpoint: process.env.S3_ENDPOINT || '',
-  s3AccessKeyId: process.env.S3_ACCESS_KEY_ID || '',
-  s3SecretAccessKey: process.env.S3_SECRET_ACCESS_KEY || '',
+ storageDriver: process.env.STORAGE_DRIVER || 'local',
+uploadDir: process.env.UPLOAD_DIR || path.resolve(__dirname, '../../uploads'),
+publicApiBaseUrl: process.env.PUBLIC_API_BASE_URL || 'http://localhost:5000',
+cdnBaseUrl: process.env.CDN_BASE_URL || '',
+
+supabaseUrl: process.env.SUPABASE_URL || '',
+supabaseSecretKey: process.env.SUPABASE_SECRET_KEY || '',
+supabaseBucket: process.env.SUPABASE_BUCKET || 'janvaani-media',
+
 
   // Messaging (WhatsApp Business Cloud API + SMS Fallback)
   whatsappAccessToken: process.env.WHATSAPP_ACCESS_TOKEN || '',

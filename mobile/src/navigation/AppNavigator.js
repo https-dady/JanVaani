@@ -1,11 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { NavigationContainer } from '@react-navigation/native';
+import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import React from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import React, { useEffect, useRef } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import { COLORS } from '../theme/tokens';
+import { subscribeToNotificationEvents } from '../utils/pushNotifications';
+
+const navigationRef = createNavigationContainerRef();
 
 import { SplashScreen } from '../screens/SplashScreen';
 import { WelcomeScreen } from '../screens/WelcomeScreen';
@@ -85,6 +89,38 @@ function MainTabs() {
 
 export function AppNavigator() {
   const { user, loading } = useAuth();
+  const queryClient = useQueryClient();
+  const lastHandledResponseIdRef = useRef(null);
+
+  useEffect(() => {
+    if (!user?.id) return undefined;
+
+    return subscribeToNotificationEvents({
+      onReceive: (notification) => {
+        const data = notification?.request?.content?.data;
+        queryClient.invalidateQueries({ queryKey: ['notifications'] });
+        queryClient.invalidateQueries({ queryKey: ['notifications-count'] });
+        queryClient.invalidateQueries({ queryKey: ['social-feed'] });
+        if (data?.issueId) {
+          queryClient.invalidateQueries({ queryKey: ['issue-detail', String(data.issueId)] });
+        }
+      },
+      onRespond: (response) => {
+        const reqId = response?.notification?.request?.identifier;
+        if (reqId && lastHandledResponseIdRef.current === reqId) return;
+        if (reqId) lastHandledResponseIdRef.current = reqId;
+
+        const data = response?.notification?.request?.content?.data;
+        if (!navigationRef.isReady()) return;
+
+        if (data?.issueId) {
+          navigationRef.navigate('IssueDetails', { issueId: String(data.issueId) });
+        } else {
+          navigationRef.navigate('Notifications');
+        }
+      }
+    });
+  }, [user?.id, queryClient]);
 
   if (loading) {
     return (
@@ -95,7 +131,7 @@ export function AppNavigator() {
   }
 
   return (
-    <NavigationContainer>
+    <NavigationContainer ref={navigationRef}>
       <Stack.Navigator screenOptions={{ headerShown: false }}>
         {!user ? (
           <>

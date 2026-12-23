@@ -32,6 +32,19 @@ const notificationSchema = new mongoose.Schema(
       whatsapp: { type: Boolean, default: false },
       sms: { type: Boolean, default: false }
     },
+    pushDelivery: {
+      status: {
+        type: String,
+        enum: ['NOT_APPLICABLE', 'SKIPPED', 'TICKET_OK', 'PARTIAL', 'DELIVERED', 'FAILED'],
+        default: 'NOT_APPLICABLE'
+      },
+      attemptedCount: { type: Number, default: 0 },
+      acceptedCount: { type: Number, default: 0 },
+      failedCount: { type: Number, default: 0 },
+      ticketIds: { type: [String], default: [] },
+      errors: { type: [mongoose.Schema.Types.Mixed], default: [] },
+      receiptCheckedAt: { type: Date, default: null }
+    },
     metadata: { type: mongoose.Schema.Types.Mixed, default: {} }
   },
   { timestamps: true }
